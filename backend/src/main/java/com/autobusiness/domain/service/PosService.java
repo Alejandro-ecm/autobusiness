@@ -364,12 +364,18 @@ public class PosService {
         res.put("transfer",         byMethod.getOrDefault("transfer", BigDecimal.ZERO));
         res.put("mp",               byMethod.getOrDefault("mp",       BigDecimal.ZERO));
         res.put("byCategory",       salesByCategory(businessId, from, to));
-        res.put("history",          history.stream().map(s -> Map.of(
-                "id",           s.getId(),
-                "closedAt",     s.getClosedAt().toString(),
-                "total",        s.getTotalRevenue(),
-                "transactions", s.getTransactionCount()
-        )).toList());
+        res.put("history",          history.stream().map(s -> {
+                Map<String, Object> h = new LinkedHashMap<>();
+                h.put("id",           s.getId());
+                h.put("closedAt",     s.getClosedAt().toString());
+                h.put("total",        s.getTotalRevenue());
+                h.put("transactions", s.getTransactionCount());
+                h.put("cash",         Objects.requireNonNullElse(s.getTotalCash(),     BigDecimal.ZERO));
+                h.put("card",         Objects.requireNonNullElse(s.getTotalCard(),     BigDecimal.ZERO));
+                h.put("transfer",     Objects.requireNonNullElse(s.getTotalTransfer(), BigDecimal.ZERO));
+                h.put("mp",           Objects.requireNonNullElse(s.getTotalMp(),       BigDecimal.ZERO));
+                return h;
+        }).toList());
         return res;
     }
 
