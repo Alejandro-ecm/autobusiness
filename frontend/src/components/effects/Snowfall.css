@@ -1,0 +1,33 @@
+/* 🎄 Nieve navideña — ver src/config/season.js (XMAS_THEME) para quitarla */
+.snowfall {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 400; /* sobre el sidebar (200), bajo los modales (1000) */
+}
+
+.snowflake {
+  position: absolute;
+  top: -8%;
+  color: #fff;
+  text-shadow: 0 0 4px rgba(255,255,255,.85);
+  animation-name: snowfall-drop;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes snowfall-drop {
+  0%   { transform: translateY(-8vh) translateX(0) rotate(0deg); }
+  50%  { transform: translateY(50vh) translateX(16px) rotate(180deg); }
+  100% { transform: translateY(108vh) translateX(-12px) rotate(360deg); }
+}
+
+@media (max-width: 768px) {
+  .snowflake { text-shadow: 0 0 3px rgba(255,255,255,.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+}

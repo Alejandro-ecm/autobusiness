@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import { celebrateWorldCup } from '../../lib/celebrate'
+import { XMAS_THEME } from '../../config/season'
+import Snowfall from '../effects/Snowfall'
 import './AppLayout.css'
 
 export default function AppLayout({ children }) {
@@ -24,6 +26,7 @@ export default function AppLayout({ children }) {
 
   return (
     <div className={`app-layout${collapsed ? ' sidebar-collapsed' : ''}`}>
+      {XMAS_THEME && <Snowfall />}
       {open && <div className="sidebar-backdrop" onClick={() => setOpen(false)} />}
 
       <Sidebar

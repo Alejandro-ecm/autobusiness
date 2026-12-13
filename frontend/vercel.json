@@ -4,5 +4,13 @@
       "source": "/api/:path*",
       "destination": "https://autobusiness-production-ccbc.up.railway.app/api/:path*"
     }
+  ],
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    }
   ]
 }

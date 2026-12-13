@@ -2,6 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../store/AuthContext'
 import { useEffect, useState } from 'react'
 import { orders as ordersApi } from '../../api'
+import { XMAS_THEME } from '../../config/season'
 import './Sidebar.css'
 
 const ACTIVE = new Set(['pending', 'confirmed', 'preparing', 'ready'])
@@ -72,12 +73,20 @@ export default function Sidebar({ open, onClose, collapsed, onToggleCollapse }) 
   }, [isOwner])
 
   return (
-    <aside className={`sidebar${open ? ' sidebar--open' : ''}${collapsed ? ' sidebar--collapsed' : ''}`}>
+    <aside className={`sidebar${open ? ' sidebar--open' : ''}${collapsed ? ' sidebar--collapsed' : ''}${XMAS_THEME ? ' sidebar--xmas' : ''}`}>
+      {XMAS_THEME && (
+        <div className="sidebar-lights" aria-hidden="true">
+          {Array.from({ length: 10 }, (_, i) => <span key={i} className="sidebar-light" />)}
+        </div>
+      )}
       <div className="sidebar-brand">
         <img className="sidebar-logo-img" src="/favicon-512.png" alt="AutoBusiness AI" />
         {!collapsed && (
           <div className="sidebar-brand-text">
-            <div className="sidebar-brand-name" title={user?.businessName}>{user?.businessName || 'AutoBusiness'}</div>
+            <div className="sidebar-brand-name" title={user?.businessName}>
+              {user?.businessName || 'AutoBusiness'}
+              {XMAS_THEME && <span className="sidebar-xmas-emoji">🎄</span>}
+            </div>
             <div className="sidebar-business">AutoBusiness AI</div>
           </div>
         )}
