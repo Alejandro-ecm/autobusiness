@@ -7,6 +7,7 @@ import { bluetoothSupported, bluetoothConnected, bluetoothPrint } from '../utils
 import CorteModal from '../components/pos/CorteModal'
 import { parseVariants, variantPrice, variantLabel } from '../utils/variants'
 import { fmtDay, folioOf, filterTickets, printSaleTicket, buildTicketHtml } from '../lib/ticketReprint'
+import { downloadTicketPdf } from '../utils/ticketPdf'
 import './POS.css'
 
 const fmt = (n) => `$${Number(n || 0).toFixed(2)}`
@@ -831,6 +832,13 @@ export default function POS() {
             Nueva venta
           </button>
         </div>
+        <button
+          className="btn btn-outline"
+          style={{ width: '100%', marginTop: 10 }}
+          onClick={() => downloadTicketPdf(buildTicketData(lastSale, user))}
+        >
+          🧾 Imprimir ticket (descargar PDF)
+        </button>
       </div>
     </div>
   )

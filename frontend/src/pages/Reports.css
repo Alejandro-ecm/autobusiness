@@ -103,3 +103,46 @@
   .reports-ticket-row { flex-wrap: wrap; }
   .reports-ticket-row-total { margin-left: auto; }
 }
+
+/* Toggle tabla / tickets anteriores */
+.reports-viewmode { display: flex; gap: 6px; justify-content: flex-end; }
+.reports-viewmode-btn {
+  padding: .45rem .9rem; border-radius: .5rem; font-size: .82rem; font-weight: 600;
+  border: 1.5px solid var(--color-border); background: var(--color-surface);
+  cursor: pointer; color: var(--color-text-soft); transition: all 0.12s;
+}
+.reports-viewmode-btn.active { background: #6366f1; color: #fff; border-color: #6366f1; }
+
+/* Tickets anteriores — grid de recibos */
+.reports-tickets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+.reports-ticket {
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .06);
+  padding: 16px 18px;
+  font-family: 'Courier New', ui-monospace, monospace;
+  font-size: 12px;
+  color: #0f172a;
+}
+.reports-ticket-biz {
+  text-align: center; font-weight: 800; font-size: 14px;
+  letter-spacing: .5px; text-transform: uppercase;
+}
+.reports-ticket-sep { border-top: 1px dashed #cbd5e1; margin: 8px 0; }
+.reports-ticket-meta {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 11px; color: #334155; line-height: 1.6;
+}
+.reports-ticket-item {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 12px; padding: 2px 0;
+}
+.reports-ticket-total {
+  display: flex; justify-content: space-between;
+  font-size: 15px; font-weight: 800; padding: 4px 0;
+}

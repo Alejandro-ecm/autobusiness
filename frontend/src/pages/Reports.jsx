@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react'
 import { reports as api } from '../api'
-import { useToast } from '../store/ToastContext'
 import { useAuth } from '../store/AuthContext'
+import { useToast } from '../store/ToastContext'
 import { fmt, fmtDay, PAY_ICONS, PAY_LABEL, folioOf, filterTickets, buildTicketHtml, printSaleTicket } from '../lib/ticketReprint'
+import { downloadTicketPdf } from '../utils/ticketPdf'
 import './Reports.css'
 
 const QUICK = [
@@ -17,9 +18,29 @@ function toDateStr(ms) {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
+// Reconstruye la forma de ticket (la misma que usa POS.jsx) a partir de una
+// venta del historial de reportes, para poder generar el mismo PDF.
+function saleToTicket(sale, businessName) {
+  const items = sale.items.map(i => ({ name: i.name, quantity: i.qty, price: i.price, subtotal: i.subtotal }))
+  const subtotal = items.reduce((s, i) => s + Number(i.subtotal || 0), 0)
+  return {
+    business: businessName || 'AutoBusiness',
+    folio: folioOf(sale.id),
+    date: fmtDay(sale.date),
+    cashier: sale.cashier && sale.cashier !== '—' ? sale.cashier : '',
+    payMethod: sale.paymentMethod,
+    items,
+    subtotal,
+    discountAmount: 0,
+    total: sale.total,
+    received: 0,
+    change: 0,
+  }
+}
+
 export default function Reports() {
-  const { show } = useToast()
   const { user } = useAuth()
+  const { show } = useToast()
   const [data,     setData]     = useState(null)
   const [loading,  setLoading]  = useState(false)
   const [expanded, setExpanded] = useState(null)
@@ -31,6 +52,7 @@ export default function Reports() {
   const [showTickets, setShowTickets] = useState(false)
   const [ticketQuery, setTicketQuery] = useState('')
   const [previewSale, setPreviewSale] = useState(null)
+  const [viewMode, setViewMode] = useState('tabla') // 'tabla' | 'tickets'
 
   const load = async (days, from, to) => {
     setLoading(true)
@@ -200,6 +222,22 @@ export default function Reports() {
             {cashiers.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         )}
+
+        {/* Vista: tabla o tickets anteriores */}
+        <div className="reports-viewmode">
+          <button
+            className={`reports-viewmode-btn${viewMode === 'tabla' ? ' active' : ''}`}
+            onClick={() => setViewMode('tabla')}
+          >
+            📋 Tabla
+          </button>
+          <button
+            className={`reports-viewmode-btn${viewMode === 'tickets' ? ' active' : ''}`}
+            onClick={() => setViewMode('tickets')}
+          >
+            🧾 Tickets anteriores
+          </button>
+        </div>
       </div>
 
       {loading && <div className="page-loading"><div className="spinner" /></div>}
@@ -239,6 +277,41 @@ export default function Reports() {
           {filteredSales.length === 0 ? (
             <div className="empty-state card" style={{ padding: 40, textAlign:'center' }}>
               <p className="text-soft">Sin ventas en este período</p>
+            </div>
+          ) : viewMode === 'tickets' ? (
+            <div className="reports-tickets-grid">
+              {filteredSales.map(s => (
+                <div key={s.id} className="reports-ticket">
+                  <div className="reports-ticket-biz">{user?.businessName || 'AutoBusiness'}</div>
+                  <div className="reports-ticket-sep" />
+                  <div className="reports-ticket-meta">
+                    <span>Folio: <b>{folioOf(s.id)}</b></span>
+                    <span>{fmtDay(s.date)}</span>
+                  </div>
+                  <div className="reports-ticket-meta">
+                    <span>{s.cashier && s.cashier !== '—' ? `Le atendió: ${s.cashier}` : ''}</span>
+                    <span className="badge badge-blue">{PAY_ICONS[s.paymentMethod]} {PAY_LABEL[s.paymentMethod] || s.paymentMethod}</span>
+                  </div>
+                  <div className="reports-ticket-sep" />
+                  {s.items.map((item, i) => (
+                    <div key={i} className="reports-ticket-item">
+                      <span>{item.qty}× {item.name}</span>
+                      <span>{fmt(item.subtotal)}</span>
+                    </div>
+                  ))}
+                  <div className="reports-ticket-sep" />
+                  <div className="reports-ticket-total">
+                    <span>TOTAL</span><span>{fmt(s.total)}</span>
+                  </div>
+                  <button
+                    className="btn btn-outline btn-sm"
+                    style={{ width: '100%', marginTop: 12 }}
+                    onClick={() => downloadTicketPdf(saleToTicket(s, user?.businessName))}
+                  >
+                    📄 Descargar PDF
+                  </button>
+                </div>
+              ))}
             </div>
           ) : (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
