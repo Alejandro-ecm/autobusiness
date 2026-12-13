@@ -81,3 +81,16 @@
   .corte-history-date { flex: 1 1 100%; font-size: 11.5px; }
   .corte-history-sales { font-size: 11.5px; }
 }
+
+/* ── Ventas por categoría ─────────────────────────────────────────────── */
+.corte-cats { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+.corte-cat-head { display: flex; justify-content: space-between; font-size: 14px; color: #1e293b; }
+.corte-cat-head i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.corte-cat-bar { height: 8px; background: #f1f5f9; border-radius: 6px; overflow: hidden; margin: 4px 0; }
+.corte-cat-bar div { height: 100%; border-radius: 6px; }
+.corte-cat-foot { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
+.corte-btn-print {
+  width: 100%; margin: 8px 0; padding: 10px; border-radius: 10px; border: 1px solid #cbd5e1;
+  background: #fff; color: #1e293b; font-weight: 600; cursor: pointer;
+}
+.corte-btn-print:hover { background: #f8fafc; }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { parseVariants, variantLabel } from '../utils/variants'
 import { useAuth } from '../store/AuthContext'
 import { useToast } from '../store/ToastContext'
 import { pos as posApi } from '../api'
@@ -526,19 +527,20 @@ export default function CajaIA() {
     // Precio según modo: variante con priceOverride > pricePerKg (WEIGHT) > price
     let unitPrice = product.price
     if (saleMode === 'WEIGHT' && product.pricePerKg) unitPrice = product.pricePerKg
+    // Presentación (paquete/costal…): 1 unidad = "multiplier" del inventario
+    let per = 1
     if (variantName && product.variants) {
-      try {
-        const variants = JSON.parse(product.variants)
-        const v = variants.find(x => x.name === variantName)
-        if (v) {
-          if (v.priceOverride != null) unitPrice = Number(v.priceOverride)
-          else if (v.multiplier != null) {
-            const base = (saleMode === 'WEIGHT' && product.pricePerKg) ? product.pricePerKg : product.price
-            unitPrice = Number(base) * Number(v.multiplier)
-          }
+      const v = parseVariants(product.variants).find(x => x.name === variantName)
+      if (v) {
+        per = Number(v.multiplier) || 1
+        if (v.priceOverride != null) unitPrice = Number(v.priceOverride)
+        else if (v.multiplier != null) {
+          const base = (saleMode === 'WEIGHT' && product.pricePerKg) ? product.pricePerKg : product.price
+          unitPrice = Number((Number(base) * Number(v.multiplier)).toFixed(2))
         }
-      } catch { /* JSON inválido */ }
+      }
     }
+    const maxUnits = per > 1 ? Math.floor(stock / per) : stock
 
     const cartKey = variantName ? `${product.id}__${variantName}` : product.id
 
@@ -546,7 +548,7 @@ export default function CajaIA() {
       const ex = prev.find(i => i.cartKey === cartKey)
       if (ex) {
         const newQty = Number((ex.quantity + quantity).toFixed(4))
-        if (newQty > stock) { show(`Máximo ${fmtStock(stock, product.baseUnit)} disponible`, 'error'); return prev }
+        if (newQty > maxUnits) { show(`Máximo ${maxUnits} disponible`, 'error'); return prev }
         return prev.map(i => i.cartKey === cartKey
           ? { ...i, quantity: newQty, subtotal: Number((newQty * i.unitPrice).toFixed(2)) } : i)
       }
@@ -558,7 +560,7 @@ export default function CajaIA() {
         price:       unitPrice,  // alias para compatibilidad
         quantity,
         subtotal:    Number((quantity * unitPrice).toFixed(2)),
-        maxStock:    stock,
+        maxStock:    maxUnits,
         saleMode,
         variantName,
         baseUnit:    product.baseUnit || 'unit',
@@ -1005,7 +1007,7 @@ export default function CajaIA() {
                 const isLow     = stock <= minS
                 const stockLbl  = fmtStock(stock, p.baseUnit)
                 const mode      = p.saleMode || 'UNIT'
-                const variants  = p.variants ? (() => { try { return JSON.parse(p.variants) } catch { return [] } })() : []
+                const variants  = parseVariants(p.variants)
 
                 const imgEl = p.imageUrl
                   ? <img src={p.imageUrl} alt={p.name} className="caia-prod-img" />
@@ -1018,10 +1020,15 @@ export default function CajaIA() {
                     <span className="caia-prod-name">{p.name}</span>
                     <span className="caia-prod-price">{fmt(p.price)}/{p.baseUnit || 'unit'}</span>
                     <div className="caia-variant-btns">
+                      {mode !== 'WEIGHT' && (
+                        <button className="caia-variant-btn" onClick={() => { addToCart(p, 1, 'UNIT', null); setMobileTab('cart') }}>
+                          Pieza
+                        </button>
+                      )}
                       {variants.map(v => (
                         <button key={v.name} className="caia-variant-btn"
-                          onClick={() => { addToCart(p, v.multiplier || 1, mode, v.name); setMobileTab('cart') }}>
-                          {v.name}
+                          onClick={() => { addToCart(p, 1, mode, v.name); setMobileTab('cart') }}>
+                          {variantLabel(v)}
                         </button>
                       ))}
                       {mode === 'WEIGHT' && (

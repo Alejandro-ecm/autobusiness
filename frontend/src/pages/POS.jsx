@@ -5,6 +5,7 @@ import { useToast } from '../store/ToastContext'
 import { buildEscposTicket } from '../utils/escposTicket'
 import { bluetoothSupported, bluetoothConnected, bluetoothPrint } from '../utils/bluetoothPrinter'
 import CorteModal from '../components/pos/CorteModal'
+import { parseVariants, variantPrice, variantLabel } from '../utils/variants'
 import { fmtDay, folioOf, filterTickets, printSaleTicket, buildTicketHtml } from '../lib/ticketReprint'
 import './POS.css'
 
@@ -100,7 +101,7 @@ function PosPaymentBrick({ amount, preferenceId, cartItems, branchId, discountAm
                     formData,
                     items: cartItems.map(i => i.isCustom
                       ? { customName: i.name, customPrice: i.price, quantity: i.quantity, customCategoryId: i.categoryId }
-                      : { productId: i.productId, quantity: i.quantity, saleMode: i.saleMode }),
+                      : { productId: i.productId, quantity: i.quantity, saleMode: i.saleMode, variantName: i.variantName || undefined }),
                     branchId,
                     discountAmount: discountAmount > 0 ? discountAmount : undefined,
                   })
@@ -259,6 +260,7 @@ export default function POS() {
   const [customPrice, setCustomPrice] = useState('')
   const [customCategoryId, setCustomCategoryId] = useState('')
   const [categories, setCategories] = useState([])
+  const [presentationPicker, setPresentationPicker] = useState(null) // producto con paquete/block: elegir pieza o paquete
   const addedFlashTimer = useRef(null)
   const searchRef = useRef()
   const productsRef = useRef([]) // ref para acceso sin stale closure en el listener global
@@ -354,13 +356,7 @@ export default function POS() {
       setScanFlash(exact.name)
       setTimeout(() => setScanFlash(null), 1200)
       setQuery('')
-      if (exact.saleMode === 'WEIGHT' || exact.saleMode === 'MIXED') {
-        openWeightPicker(exact)
-      } else {
-        addToCart(exact)
-        setMobileTab('cart')
-        setTimeout(() => searchRef.current?.focus(), 80)
-      }
+      pickProduct(exact)
       return
     }
     // 2. Un solo resultado tras búsqueda — agregarlo directo
@@ -370,13 +366,7 @@ export default function POS() {
       setScanFlash(visible[0].name)
       setTimeout(() => setScanFlash(null), 1200)
       setQuery('')
-      if (visible[0].saleMode === 'WEIGHT' || visible[0].saleMode === 'MIXED') {
-        openWeightPicker(visible[0])
-      } else {
-        addToCart(visible[0])
-        setMobileTab('cart')
-        setTimeout(() => searchRef.current?.focus(), 80)
-      }
+      pickProduct(visible[0])
     }
     // 3. Varios resultados → dejar el filtro activo para que el cajero elija
   }
@@ -393,9 +383,11 @@ export default function POS() {
         setCart(prev => prev.map(ci => {
           const p = fresh.find(f => f.id === ci.productId)
           if (!p) return ci
-          return p.stock < ci.quantity
-            ? { ...ci, maxStock: Number(p.stock), quantity: Number(p.stock), subtotal: Number(p.stock) * ci.price }
-            : { ...ci, maxStock: Number(p.stock) }
+          const per = ci.unitsPerPack || 1
+          const max = per > 1 ? Math.floor(Number(p.stock) / per) : Number(p.stock)
+          return max < ci.quantity
+            ? { ...ci, maxStock: max, quantity: max, subtotal: Number((max * ci.price).toFixed(2)) }
+            : { ...ci, maxStock: max }
         }).filter(i => i.maxStock > 0))
       })
     }, 20_000)
@@ -418,37 +410,75 @@ export default function POS() {
 
   useEffect(() => () => clearTimeout(addedFlashTimer.current), [])
 
-  // qty puede ser decimal (para productos WEIGHT/MIXED, ej: 2.5 metros de papel)
-  const addToCart = useCallback((product, qty = 1) => {
+  // Piezas del mismo producto que ya están en el carrito (todas las líneas:
+  // por pieza + por paquete), opcionalmente sin contar una línea
+  const piecesInCart = (items, productId, exceptKey = null) => items
+    .filter(i => i.productId === productId && i.cartKey !== exceptKey)
+    .reduce((sum, i) => sum + i.quantity * (i.unitsPerPack || 1), 0)
+
+  // qty puede ser decimal (para productos WEIGHT/MIXED, ej: 2.5 metros de papel).
+  // variant = presentación (paquete/block/caja) o null para venta por pieza.
+  const addToCart = useCallback((product, qty = 1, variant = null) => {
     const stock = Number(product.stock)
     if (stock <= 0) { show(`${product.name} está agotado`, 'error'); return }
     const quantity = Number(qty)
     if (isNaN(quantity) || quantity <= 0) return
-    const saleMode = product.saleMode || 'UNIT'
-    const unitPrice = (saleMode !== 'UNIT' && product.pricePerKg) ? Number(product.pricePerKg) : Number(product.price)
-    const ex = cart.find(i => i.productId === product.id)
-    if (ex && ex.quantity + quantity > stock + 1e-9) { show(`Solo quedan ${stock} de ${product.name}`, 'error'); return }
-    if (!ex && quantity > stock + 1e-9) { show(`Solo quedan ${stock} de ${product.name}`, 'error'); return }
+    const per = variant ? (Number(variant.multiplier) || 1) : 1
+    const saleMode = variant ? 'UNIT' : (product.saleMode || 'UNIT')
+    const unitPrice = variant
+      ? variantPrice(product, variant)
+      : (saleMode !== 'UNIT' && product.pricePerKg) ? Number(product.pricePerKg) : Number(product.price)
+    const cartKey = variant ? `${product.id}__${variant.name}` : product.id
+    const used = piecesInCart(cart, product.id)
+    if (used + quantity * per > stock + 1e-9) {
+      show(variant
+        ? `No alcanza: quedan ${stock} piezas de ${product.name} (1 ${variant.name} = ${per})`
+        : `Solo quedan ${stock} de ${product.name}`, 'error')
+      return
+    }
     setCart(prev => {
-      const cur = prev.find(i => i.productId === product.id)
+      const cur = prev.find(i => i.cartKey === cartKey)
       if (cur) {
         const q = Number((cur.quantity + quantity).toFixed(4))
-        return prev.map(i => i.productId === product.id ? { ...i, quantity: q, subtotal: Number((q * i.price).toFixed(2)) } : i)
+        return prev.map(i => i.cartKey === cartKey ? { ...i, quantity: q, subtotal: Number((q * i.price).toFixed(2)) } : i)
       }
       return [...prev, {
-        cartKey: product.id,
+        cartKey,
         productId: product.id,
-        name: product.name,
+        name: variant ? `${product.name} — ${variantLabel(variant)}` : product.name,
         price: unitPrice,
         quantity,
         subtotal: Number((quantity * unitPrice).toFixed(2)),
-        maxStock: stock,
+        maxStock: per > 1 ? Math.floor(stock / per) : stock,
+        totalStock: stock,
         saleMode,
-        baseUnit: product.baseUnit || 'unit',
+        baseUnit: variant ? 'unit' : (product.baseUnit || 'unit'),
+        variantName: variant ? variant.name : null,
+        unitsPerPack: per,
       }]
     })
     triggerAddedFlash(product)
   }, [cart, show, triggerAddedFlash])
+
+  // Al tocar/escanear un producto: si tiene paquete/block pregunta cómo se vende,
+  // si es por peso/medida pide la cantidad, si no lo agrega directo
+  const pickProduct = (p) => {
+    if (Number(p.stock) <= 0) { show(`${p.name} está agotado`, 'error'); return }
+    if (parseVariants(p.variants).length > 0) { setPresentationPicker(p); return }
+    if (p.saleMode === 'WEIGHT' || p.saleMode === 'MIXED') { openWeightPicker(p); return }
+    addToCart(p)
+    setMobileTab('cart')
+    setTimeout(() => searchRef.current?.focus(), 80)
+  }
+
+  const choosePresentation = (variant) => {
+    const p = presentationPicker
+    setPresentationPicker(null)
+    if (!variant && (p.saleMode === 'WEIGHT' || p.saleMode === 'MIXED')) { openWeightPicker(p); return }
+    addToCart(p, 1, variant)
+    setMobileTab('cart')
+    setTimeout(() => searchRef.current?.focus(), 80)
+  }
 
   // Producto libre: nombre y precio manual, sin producto de inventario (ej: copias a precio variable)
   const addCustomItem = (name, price, categoryId) => {
@@ -494,6 +524,12 @@ export default function POS() {
     setCart(prev => prev.map(i => {
       if (i.cartKey !== cartKey) return i
       if (qty > i.maxStock) { show(`Solo quedan ${i.maxStock} de ${i.name}`, 'error'); return i }
+      if (!i.isCustom && i.totalStock != null) {
+        const others = piecesInCart(prev, i.productId, i.cartKey)
+        if (others + qty * (i.unitsPerPack || 1) > i.totalStock + 1e-9) {
+          show(`No alcanza el stock de ${i.name}`, 'error'); return i
+        }
+      }
       return { ...i, quantity: qty, subtotal: Number((qty * i.price).toFixed(2)) }
     }))
   }
@@ -511,7 +547,7 @@ export default function POS() {
       branchId: user.branchId,
       items: cart.map(i => i.isCustom
         ? { customName: i.name, customPrice: i.price, quantity: i.quantity, customCategoryId: i.categoryId }
-        : { productId: i.productId, quantity: i.quantity, saleMode: i.saleMode }),
+        : { productId: i.productId, quantity: i.quantity, saleMode: i.saleMode, variantName: i.variantName || undefined }),
       paymentMethod: payMethod,
       cashReceived: payMethod === 'cash' && cashReceived ? parseFloat(cashReceived) : undefined,
       discountAmount: discountAmount > 0 ? discountAmount : undefined,
@@ -806,11 +842,7 @@ export default function POS() {
       <button
         key={key}
         className={`product-card${agotado ? ' out-of-stock' : ''}`}
-        onClick={() => {
-          if (agotado) return
-          if (p.saleMode === 'WEIGHT' || p.saleMode === 'MIXED') { openWeightPicker(p); return }
-          addToCart(p); setMobileTab('cart'); setTimeout(() => searchRef.current?.focus(), 80)
-        }}
+        onClick={() => { if (!agotado) pickProduct(p) }}
         disabled={agotado}
         title={agotado ? 'Sin stock' : `${stock} disponibles`}
       >
@@ -827,6 +859,9 @@ export default function POS() {
               ? `⚖️ ${fmt(p.pricePerKg)} / ${p.baseUnit || 'kg'}`
               : fmt(p.price)}
           </div>
+          {parseVariants(p.variants).length > 0 && (
+            <div className="product-packs">📦 Pieza o {parseVariants(p.variants).map(v => v.name).join(' / ')}</div>
+          )}
           <div className={`product-stock${stock <= (p.minStock || 5) && !agotado ? ' low' : ''}`}>
             {agotado ? 'Agotado' : stock <= (p.minStock || 5) ? `⚠ ${stock}` : `${stock} disp.`}
           </div>
@@ -1232,6 +1267,43 @@ export default function POS() {
           onDirectTicket={directToTicket}
           directLoading={loading}
         />
+      )}
+
+      {presentationPicker && (
+        <div className="modal-overlay" onClick={() => setPresentationPicker(null)}>
+          <div className="modal-box card" style={{ maxWidth: 400, width: '95%' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>📦 {presentationPicker.name}</h3>
+              <button className="modal-close" onClick={() => setPresentationPicker(null)}>×</button>
+            </div>
+            <p style={{ color: '#1e293b', fontSize: 13, margin: '0 0 12px' }}>
+              ¿Cómo lo vas a vender? · Quedan {Number(presentationPicker.stock)} piezas
+            </p>
+            <div className="presentation-options">
+              <button className="presentation-option" autoFocus onClick={() => choosePresentation(null)}>
+                <span className="presentation-name">
+                  {presentationPicker.saleMode === 'WEIGHT' || presentationPicker.saleMode === 'MIXED'
+                    ? `⚖️ Por ${presentationPicker.baseUnit || 'medida'}` : '🔹 Por pieza'}
+                </span>
+                <span className="presentation-price">
+                  {(presentationPicker.saleMode === 'WEIGHT' || presentationPicker.saleMode === 'MIXED') && presentationPicker.pricePerKg
+                    ? `${fmt(presentationPicker.pricePerKg)} / ${presentationPicker.baseUnit}` : fmt(presentationPicker.price)}
+                </span>
+              </button>
+              {parseVariants(presentationPicker.variants).map(v => {
+                const per = Number(v.multiplier) || 1
+                const enough = Number(presentationPicker.stock) >= per
+                return (
+                  <button key={v.name} className="presentation-option pack" disabled={!enough}
+                    onClick={() => choosePresentation(v)}>
+                    <span className="presentation-name">📦 {v.name} <small>({per} pzas)</small></span>
+                    <span className="presentation-price">{enough ? fmt(variantPrice(presentationPicker, v)) : 'Sin stock'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
       )}
 
       {weightPicker && (

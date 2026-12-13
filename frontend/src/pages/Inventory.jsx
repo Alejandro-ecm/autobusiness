@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import PresentationsEditor from '../components/inventory/PresentationsEditor'
+import { parseVariants, serializeVariants } from '../utils/variants'
 import { inventory as inventoryApi, categories as categoriesApi, upload as uploadApi } from '../api'
 import { useToast } from '../store/ToastContext'
 import { useAuth } from '../store/AuthContext'
@@ -124,7 +126,7 @@ function emptyExtraBarcodes() {
   return Array(MAX_EXTRA_BARCODES).fill('')
 }
 
-const emptyForm = { name: '', price: '', cost: '', stock: '', minStock: '5', sku: '', barcode: '', barcode2: '', extraBarcodes: emptyExtraBarcodes(), showExtraBarcodes: false, imageUrl: '', isOnline: false, categoryId: '', saleMode: 'UNIT', baseUnit: 'unit', pricePerKg: '', variants: '' }
+const emptyForm = { name: '', price: '', cost: '', stock: '', minStock: '5', sku: '', barcode: '', barcode2: '', extraBarcodes: emptyExtraBarcodes(), showExtraBarcodes: false, imageUrl: '', isOnline: false, categoryId: '', saleMode: 'UNIT', baseUnit: 'unit', pricePerKg: '', variants: [] }
 
 // ── Bloque de hasta 8 códigos de barras adicionales (checkbox "+10 códigos") ──
 function ExtraBarcodesEditor({ show, onToggle, values, onChangeAt, onGenerateAt }) {
@@ -334,7 +336,7 @@ export default function Inventory() {
         baseUnit:   form.baseUnit || 'unit',
         allowsDecimal: form.saleMode === 'WEIGHT' || form.saleMode === 'MIXED',
         pricePerKg: form.pricePerKg ? parseFloat(form.pricePerKg) : undefined,
-        variants:   form.variants.trim() || undefined,
+        variants:   serializeVariants(form.variants) || undefined,
       })
       show('Producto creado', 'success')
       setShowModal(false)
@@ -365,7 +367,7 @@ export default function Inventory() {
       saleMode: p.saleMode || 'UNIT',
       baseUnit: p.baseUnit || 'unit',
       pricePerKg: p.pricePerKg || '',
-      variants:   p.variants  || '',
+      variants:   parseVariants(p.variants),
     })
   }
 
@@ -388,7 +390,8 @@ export default function Inventory() {
         baseUnit:   editForm.baseUnit || 'unit',
         allowsDecimal: editForm.saleMode === 'WEIGHT' || editForm.saleMode === 'MIXED',
         pricePerKg: editForm.pricePerKg ? parseFloat(editForm.pricePerKg) : undefined,
-        variants:   editForm.variants?.trim() || undefined,
+        // '' borra las presentaciones si el usuario quitó todas
+        variants:   serializeVariants(editForm.variants),
       })
       const newBarcode = editForm.barcode?.trim() || null
       const newBarcode2 = editForm.barcode2?.trim() || null
@@ -1193,16 +1196,10 @@ export default function Inventory() {
                   </div>
                 )}
               </div>
-              <div className="input-group">
-                <label style={{ display:'flex', alignItems:'center', gap:6 }}>
-                  Variantes (empaque)
-                  <span style={{ fontSize:11, color:'#1e293b', fontWeight:400 }}>
-                    ej: Costal:50,Tonelada:1000
-                  </span>
-                </label>
-                <input className="input" value={editForm.variants || ''} onChange={setEdit('variants')}
-                  placeholder="Nombre:multiplicador, ej: Costal:50,Caja:25" />
-              </div>
+              <PresentationsEditor
+                value={editForm.variants}
+                piecePrice={editForm.price}
+                onChange={list => setEditForm(f => ({ ...f, variants: list }))} />
 
               <div className="modal-footer">
                 <button type="button" className="btn btn-outline" onClick={() => setEditProduct(null)}>Cancelar</button>
@@ -1378,16 +1375,10 @@ export default function Inventory() {
                   </div>
                 )}
               </div>
-              <div className="input-group">
-                <label style={{ display:'flex', alignItems:'center', gap:6 }}>
-                  Variantes (empaque)
-                  <span style={{ fontSize:11, color:'#1e293b', fontWeight:400 }}>
-                    ej: Costal:50,Tonelada:1000
-                  </span>
-                </label>
-                <input className="input" value={form.variants} onChange={set('variants')}
-                  placeholder="Nombre:multiplicador, ej: Costal:50,Caja:25" />
-              </div>
+              <PresentationsEditor
+                value={form.variants}
+                piecePrice={form.price}
+                onChange={list => setForm(f => ({ ...f, variants: list }))} />
 
               <div className="modal-footer">
                 <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>Cancelar</button>

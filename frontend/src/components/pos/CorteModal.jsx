@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { pos as posApi } from '../../api'
 import { useToast } from '../../store/ToastContext'
+import { useAuth } from '../../store/AuthContext'
 import './CorteModal.css'
 
 const fmt = (n) => `$${Number(n || 0).toFixed(2)}`
@@ -14,6 +15,7 @@ const fmtCorteDate = (iso) => {
 
 export default function CorteModal({ open, onClose }) {
   const { show } = useToast()
+  const { user } = useAuth()
   const [corteData,  setCorteData]  = useState(null)
   const [notes,      setNotes]      = useState('')
   const [saving,     setSaving]     = useState(false)
@@ -40,6 +42,33 @@ export default function CorteModal({ open, onClose }) {
     } finally {
       setSaving(false)
     }
+  }
+
+  // Imprime el corte en formato de ticket (total, formas de pago y categorías)
+  const printCorte = () => {
+    const d = corteData
+    const cats = d.byCategory || []
+    const methods = [['Efectivo', d.cash], ['Tarjeta', d.card], ['Transferencia', d.transfer], ['Mercado Pago', d.mp]]
+      .filter(([, v]) => Number(v) > 0)
+    const esc = (t) => String(t ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corte del día</title>
+      <style>body{font-family:monospace;width:280px;margin:0 auto;font-size:12px}h2,h3{text-align:center;margin:6px 0}
+      .row{display:flex;justify-content:space-between}.sep{border-top:1px dashed #000;margin:6px 0}.big{font-size:16px;font-weight:700}</style>
+      </head><body>
+      <h2>${esc(user?.businessName || 'AutoBusiness')}</h2><h3>CORTE DEL DÍA</h3>
+      <div style="text-align:center">${new Date().toLocaleString('es-MX')}</div><div class="sep"></div>
+      <div class="row big"><span>TOTAL VENDIDO</span><span>${fmt(d.totalRevenue)}</span></div>
+      <div class="row"><span>Ventas</span><span>${d.transactionCount ?? 0}</span></div>
+      <div class="row"><span>Ticket promedio</span><span>${fmt(d.avgTicket)}</span></div>
+      <div class="sep"></div><b>Por forma de pago</b>
+      ${methods.map(([l, v]) => `<div class="row"><span>${l}</span><span>${fmt(v)}</span></div>`).join('') || '<div>—</div>'}
+      <div class="sep"></div><b>Por categoría</b>
+      ${cats.map(c => `<div class="row"><span>${esc(c.name)}</span><span>${fmt(c.revenue)}</span></div>`).join('') || '<div>—</div>'}
+      ${notes ? `<div class="sep"></div><div>Notas: ${esc(notes)}</div>` : ''}
+      <div class="sep"></div><div style="text-align:center">— AutoBusiness AI —</div></body></html>`
+    const w = window.open('', '_blank', 'width=380,height=600')
+    if (!w) { show('Permite ventanas emergentes para imprimir el corte', 'error'); return }
+    w.document.write(html); w.document.close(); w.print()
   }
 
   if (!open || !corteData) return null
@@ -82,6 +111,32 @@ export default function CorteModal({ open, onClose }) {
               </div>
             ))}
           </div>
+          {/* Ventas del día por categoría (el backend las manda en byCategory) */}
+          {Array.isArray(corteData.byCategory) && (
+            <div className="corte-cats">
+              <p className="corte-history-title">Ventas por categoría</p>
+              {corteData.byCategory.length === 0 && (
+                <p className="corte-history-empty">Aún no hay ventas hoy</p>
+              )}
+              {corteData.byCategory.map(c => {
+                const total = Number(corteData.totalRevenue) || 0
+                const pct = total > 0 ? (Number(c.revenue) / total) * 100 : 0
+                return (
+                  <div key={c.categoryId || 'none'} className="corte-cat">
+                    <div className="corte-cat-head">
+                      <span><i style={{ background: c.color }} />{c.name}</span>
+                      <b>{fmt(c.revenue)}</b>
+                    </div>
+                    <div className="corte-cat-bar"><div style={{ width: `${Math.min(100, pct)}%`, background: c.color }} /></div>
+                    <div className="corte-cat-foot">
+                      <span>{pct.toFixed(0)}% de la venta</span>
+                      <span>Ganancia {fmt(c.profit)}</span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
           <div className="corte-history">
             <p className="corte-history-title">Historial de cortes (últimos 10)</p>
             {!corteData.history?.length && (
@@ -127,6 +182,9 @@ export default function CorteModal({ open, onClose }) {
             value={notes}
             onChange={e => setNotes(e.target.value)}
           />
+          <button type="button" className="corte-btn-print" onClick={printCorte}>
+            🖨️ Imprimir corte
+          </button>
           <button className="corte-btn-primary"
             onClick={handleCloseRegister}
             disabled={saving}>

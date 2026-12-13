@@ -902,3 +902,22 @@
     height: min(70vw, 300px);
   }
 }
+
+/* ── Presentaciones (pieza / paquete / block) ─────────────────────────── */
+.product-packs {
+  font-size: 10.5px; font-weight: 600; color: #4f46e5;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.presentation-options { display: flex; flex-direction: column; gap: 8px; }
+.presentation-option {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 14px 16px; border-radius: 12px; border: 2px solid #e2e8f0; background: #fff;
+  font-size: 15px; font-weight: 600; color: #1e293b; cursor: pointer; text-align: left;
+  transition: border-color .15s, background .15s, transform .1s;
+}
+.presentation-option:hover:not(:disabled) { border-color: #6366f1; background: #eef2ff; }
+.presentation-option:active:not(:disabled) { transform: scale(.98); }
+.presentation-option.pack { border-color: #c7d2fe; }
+.presentation-option:disabled { opacity: .5; cursor: not-allowed; }
+.presentation-option small { font-weight: 500; color: #64748b; }
+.presentation-price { font-size: 17px; font-weight: 800; color: #4f46e5; white-space: nowrap; }

@@ -81,14 +81,14 @@ public class CategoryService {
         }
 
         // Ingresos y ganancia de cada categoría: hoy / ayer / antier / esta semana / este mes
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Mexico_City"));
         Instant now = Instant.now();
-        Instant todayStart = today.atStartOfDay(ZoneOffset.UTC).toInstant();
-        Instant yesterdayStart = today.minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-        Instant dayBeforeStart = today.minusDays(2).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant todayStart = today.atStartOfDay(java.time.ZoneId.of("America/Mexico_City")).toInstant();
+        Instant yesterdayStart = today.minusDays(1).atStartOfDay(java.time.ZoneId.of("America/Mexico_City")).toInstant();
+        Instant dayBeforeStart = today.minusDays(2).atStartOfDay(java.time.ZoneId.of("America/Mexico_City")).toInstant();
         Instant weekStart = today.minusDays(today.getDayOfWeek().getValue() - 1)
-                .atStartOfDay(ZoneOffset.UTC).toInstant();
-        Instant monthStart = today.withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+                .atStartOfDay(java.time.ZoneId.of("America/Mexico_City")).toInstant();
+        Instant monthStart = today.withDayOfMonth(1).atStartOfDay(java.time.ZoneId.of("America/Mexico_City")).toInstant();
 
         Map<UUID, BigDecimal[]> todayByCat      = earningsByCategory(businessId, todayStart, now);
         Map<UUID, BigDecimal[]> yesterdayByCat  = earningsByCategory(businessId, yesterdayStart, todayStart);

@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -32,6 +34,13 @@ public class PosService {
     private final EventPublisher eventPublisher;
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    // Zona horaria del negocio para "el día" del corte (antes se usaba UTC y el
+    // día empezaba a las 6 pm de la tarde anterior, hora del centro de México)
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Mexico_City");
+
+    /** Presentación de venta de un producto: ej. "Paquete" con 50 piezas a $120 */
+    public record VariantInfo(String name, BigDecimal multiplier, BigDecimal priceOverride) {}
 
     /**
      * quantity es BigDecimal para soportar kg decimales (ej: 1.750).
@@ -119,31 +128,43 @@ public class PosService {
             if (qty.compareTo(BigDecimal.ZERO) <= 0)
                 throw new IllegalArgumentException("Cantidad inválida para " + product.getName());
 
+            // Presentación (paquete/block/caja): cada unidad vendida descuenta
+            // "multiplier" piezas del inventario. Sin presentación = 1 pieza.
+            VariantInfo variant = findVariant(product, item.variantName());
+            BigDecimal piecesPerUnit = (variant != null && variant.multiplier() != null
+                    && variant.multiplier().compareTo(BigDecimal.ZERO) > 0)
+                    ? variant.multiplier() : BigDecimal.ONE;
+            BigDecimal stockToDeduct = qty.multiply(piecesPerUnit);
+
             // Verificar stock disponible
-            if (product.getStock().compareTo(qty) < 0) {
+            if (product.getStock().compareTo(stockToDeduct) < 0) {
                 throw new IllegalStateException(
                     product.getStock().compareTo(BigDecimal.ZERO) == 0
                         ? product.getName() + " está agotado"
                         : "Solo quedan " + fmtQty(product.getStock(), product.getBaseUnit())
                           + " de " + product.getName()
+                          + (variant != null ? " (no alcanza para " + qty.stripTrailingZeros().toPlainString()
+                              + " " + variant.name() + ")" : "")
                 );
             }
 
             // Precio: variante > pricePerKg (WEIGHT) > price estándar
             BigDecimal unitPrice = resolveUnitPrice(product, item.variantName(), item.saleMode());
             BigDecimal itemSubtotal = unitPrice.multiply(qty).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal pieceCost = product.getCost() != null ? product.getCost() : BigDecimal.ZERO;
 
             sale.getItems().add(SaleItem.builder()
                     .sale(sale)
                     .product(product)
                     .quantity(qty)
                     .unitPrice(unitPrice)
-                    .unitCost(product.getCost() != null ? product.getCost() : BigDecimal.ZERO)
+                    // Costo de la presentación completa para que la ganancia sea real
+                    .unitCost(pieceCost.multiply(piecesPerUnit).setScale(2, RoundingMode.HALF_UP))
                     .subtotal(itemSubtotal)
-                    .variantName(item.variantName())
+                    .variantName(variant != null ? variant.name() : null)
                     .build());
 
-            product.setStock(product.getStock().subtract(qty));
+            product.setStock(product.getStock().subtract(stockToDeduct));
             productRepo.save(product);
             subtotal = subtotal.add(itemSubtotal);
         }
@@ -172,26 +193,13 @@ public class PosService {
      * Precio prioritario: priceOverride de variante > multiplier*base > pricePerKg > price
      */
     private BigDecimal resolveUnitPrice(Product product, String variantName, String saleMode) {
-        if (variantName != null && !variantName.isBlank() && product.getVariants() != null) {
-            try {
-                List<Map<String, Object>> variants = MAPPER.readValue(
-                        product.getVariants(), new TypeReference<>() {});
-                for (Map<String, Object> v : variants) {
-                    if (variantName.equals(v.get("name"))) {
-                        Object po = v.get("priceOverride");
-                        if (po != null) return new BigDecimal(po.toString());
-                        // Sin priceOverride: multiplier * precio base (por kg o unitario)
-                        Object mult = v.get("multiplier");
-                        if (mult != null) {
-                            BigDecimal base = (isMeasuredMode(saleMode) && product.getPricePerKg() != null)
-                                    ? product.getPricePerKg() : product.getPrice();
-                            return base.multiply(new BigDecimal(mult.toString()))
-                                    .setScale(2, RoundingMode.HALF_UP);
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Error parsing variants for product {}: {}", product.getId(), e.getMessage());
+        VariantInfo v = findVariant(product, variantName);
+        if (v != null) {
+            if (v.priceOverride() != null) return v.priceOverride();
+            if (v.multiplier() != null) {
+                BigDecimal base = (isMeasuredMode(saleMode) && product.getPricePerKg() != null)
+                        ? product.getPricePerKg() : product.getPrice();
+                return base.multiply(v.multiplier()).setScale(2, RoundingMode.HALF_UP);
             }
         }
 
@@ -199,6 +207,55 @@ public class PosService {
             return product.getPricePerKg();
         }
         return product.getPrice();
+    }
+
+    /**
+     * Busca la presentación por nombre. Acepta el formato JSON
+     * [{"name":"Paquete","multiplier":50,"priceOverride":120}] y también el
+     * formato de texto viejo "Paquete:50:120,Caja:500".
+     */
+    public static VariantInfo findVariant(Product product, String variantName) {
+        if (variantName == null || variantName.isBlank()) return null;
+        for (VariantInfo v : parseVariants(product.getVariants())) {
+            if (variantName.trim().equalsIgnoreCase(v.name())) return v;
+        }
+        return null;
+    }
+
+    public static List<VariantInfo> parseVariants(String raw) {
+        List<VariantInfo> out = new ArrayList<>();
+        if (raw == null || raw.isBlank()) return out;
+        String txt = raw.trim();
+        if (txt.startsWith("[")) {
+            try {
+                List<Map<String, Object>> list = MAPPER.readValue(txt, new TypeReference<>() {});
+                for (Map<String, Object> m : list) {
+                    Object n = m.get("name");
+                    if (n == null || n.toString().isBlank()) continue;
+                    out.add(new VariantInfo(n.toString().trim(), toDecimal(m.get("multiplier")),
+                            toDecimal(m.get("priceOverride"))));
+                }
+            } catch (Exception e) {
+                log.warn("Error parsing variants JSON: {}", e.getMessage());
+            }
+            return out;
+        }
+        for (String part : txt.split(",")) {
+            String[] t = part.trim().split(":");
+            if (t.length < 2 || t[0].isBlank()) continue;
+            out.add(new VariantInfo(t[0].trim(), toDecimal(t[1]), t.length >= 3 ? toDecimal(t[2]) : null));
+        }
+        return out;
+    }
+
+    private static BigDecimal toDecimal(Object o) {
+        if (o == null) return null;
+        try {
+            String str = o.toString().trim();
+            return str.isEmpty() || "null".equals(str) ? null : new BigDecimal(str);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // "WEIGHT" y "MIXED" cobran por pricePerKg (kg, m, L…) cuando el ítem se vende
@@ -250,8 +307,36 @@ public class PosService {
     }
 
     // ── Corte de caja ────────────────────────────────────────────────────────
+    private Instant startOfBusinessDay() {
+        return LocalDate.now(BUSINESS_ZONE).atStartOfDay(BUSINESS_ZONE).toInstant();
+    }
+
+    /** Ventas del día agrupadas por categoría, de mayor a menor venta */
+    private List<Map<String, Object>> salesByCategory(UUID businessId, Instant from, Instant to) {
+        List<Object[]> rows = saleRepo.earningsByCategoryBetween(businessId, from, to);
+        Set<UUID> ids = new HashSet<>();
+        for (Object[] r : rows) if (r[0] != null) ids.add((UUID) r[0]);
+        Map<UUID, Category> cats = new HashMap<>();
+        categoryRepo.findAllById(ids).forEach(c -> cats.put(c.getId(), c));
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object[] r : rows) {
+            UUID id = (UUID) r[0];
+            Category c = id != null ? cats.get(id) : null;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("categoryId", id);
+            m.put("name",    c != null ? c.getName() : "Sin categoría");
+            m.put("color",   c != null && c.getColor() != null ? c.getColor() : "#94a3b8");
+            m.put("revenue", r[1] != null ? r[1] : BigDecimal.ZERO);
+            m.put("profit",  r[2] != null ? r[2] : BigDecimal.ZERO);
+            out.add(m);
+        }
+        out.sort((a, b) -> ((BigDecimal) b.get("revenue")).compareTo((BigDecimal) a.get("revenue")));
+        return out;
+    }
+
     public Map<String, Object> getTodaySummary(UUID businessId) {
-        Instant from = Instant.now().truncatedTo(ChronoUnit.DAYS);
+        Instant from = startOfBusinessDay();
         Instant to   = Instant.now();
 
         BigDecimal totalRevenue = Objects.requireNonNullElse(
@@ -269,26 +354,28 @@ public class PosService {
 
         List<CashRegisterSession> history = sessionRepo.findTop10ByBusinessIdOrderByClosedAtDesc(businessId);
 
-        return Map.of(
-                "totalRevenue",     totalRevenue,
-                "transactionCount", count,
-                "avgTicket",        avgTicket,
-                "cash",             byMethod.getOrDefault("cash",     BigDecimal.ZERO),
-                "card",             byMethod.getOrDefault("card",     BigDecimal.ZERO),
-                "transfer",         byMethod.getOrDefault("transfer", BigDecimal.ZERO),
-                "mp",               byMethod.getOrDefault("mp",       BigDecimal.ZERO),
-                "history",          history.stream().map(s -> Map.of(
-                        "id",           s.getId(),
-                        "closedAt",     s.getClosedAt().toString(),
-                        "total",        s.getTotalRevenue(),
-                        "transactions", s.getTransactionCount()
-                )).toList()
-        );
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("from",             from.toString());
+        res.put("totalRevenue",     totalRevenue);
+        res.put("transactionCount", count);
+        res.put("avgTicket",        avgTicket);
+        res.put("cash",             byMethod.getOrDefault("cash",     BigDecimal.ZERO));
+        res.put("card",             byMethod.getOrDefault("card",     BigDecimal.ZERO));
+        res.put("transfer",         byMethod.getOrDefault("transfer", BigDecimal.ZERO));
+        res.put("mp",               byMethod.getOrDefault("mp",       BigDecimal.ZERO));
+        res.put("byCategory",       salesByCategory(businessId, from, to));
+        res.put("history",          history.stream().map(s -> Map.of(
+                "id",           s.getId(),
+                "closedAt",     s.getClosedAt().toString(),
+                "total",        s.getTotalRevenue(),
+                "transactions", s.getTransactionCount()
+        )).toList());
+        return res;
     }
 
     @Transactional
     public Map<String, Object> closeRegister(UUID businessId, UUID cashierId, String notes) {
-        Instant from = Instant.now().truncatedTo(ChronoUnit.DAYS);
+        Instant from = startOfBusinessDay();
         Instant to   = Instant.now();
 
         BigDecimal totalRevenue = Objects.requireNonNullElse(
@@ -321,14 +408,15 @@ public class PosService {
         sessionRepo.save(session);
         log.info("corte.closed business={} total={} transactions={}", businessId, totalRevenue, count);
 
-        return Map.of(
-                "saved",            true,
-                "totalRevenue",     totalRevenue,
-                "transactionCount", count,
-                "cash",             byMethod.getOrDefault("cash",     BigDecimal.ZERO),
-                "card",             byMethod.getOrDefault("card",     BigDecimal.ZERO),
-                "transfer",         byMethod.getOrDefault("transfer", BigDecimal.ZERO),
-                "mp",               byMethod.getOrDefault("mp",       BigDecimal.ZERO)
-        );
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("saved",            true);
+        res.put("totalRevenue",     totalRevenue);
+        res.put("transactionCount", count);
+        res.put("cash",             byMethod.getOrDefault("cash",     BigDecimal.ZERO));
+        res.put("card",             byMethod.getOrDefault("card",     BigDecimal.ZERO));
+        res.put("transfer",         byMethod.getOrDefault("transfer", BigDecimal.ZERO));
+        res.put("mp",               byMethod.getOrDefault("mp",       BigDecimal.ZERO));
+        res.put("byCategory",       salesByCategory(businessId, from, to));
+        return res;
     }
 }
