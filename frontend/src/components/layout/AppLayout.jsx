@@ -46,7 +46,7 @@ export default function AppLayout({ children }) {
       </button>
 
       <div className="app-content">
-        <header className="mobile-topbar">
+        <header className={`mobile-topbar${XMAS_THEME ? ' mobile-topbar--xmas' : ''}`}>
           <button
             className={`hamburger${open ? ' is-open' : ''}`}
             onClick={() => setOpen(o => !o)}
@@ -54,7 +54,10 @@ export default function AppLayout({ children }) {
           >
             <span /><span /><span />
           </button>
-          <span className="mobile-topbar-brand">AutoBusiness</span>
+          <div className="mobile-topbar-brand-wrap">
+            <span className="mobile-topbar-brand">AutoBusiness</span>
+            {XMAS_THEME && <span className="mobile-topbar-xmas-msg">🎄 ¡Feliz Navidad!</span>}
+          </div>
         </header>
 
         <main className="app-main">{children}</main>

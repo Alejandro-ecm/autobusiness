@@ -91,11 +91,29 @@
     flex-shrink: 0;
   }
 
+  .mobile-topbar-brand-wrap {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+
   .mobile-topbar-brand {
     font-size: 15px;
     font-weight: 700;
     color: #fff;
     letter-spacing: -.2px;
+  }
+
+  /* 🎄 Tema navideño — ver src/config/season.js (XMAS_THEME) */
+  .mobile-topbar--xmas {
+    background: linear-gradient(135deg, #15803d 0%, #14532d 100%);
+  }
+
+  .mobile-topbar-xmas-msg {
+    font-size: 11px;
+    font-weight: 600;
+    color: #bbf7d0;
+    letter-spacing: .1px;
   }
 
   /* ── Hamburger ── */
