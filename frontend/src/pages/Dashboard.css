@@ -79,7 +79,7 @@
 /* ── KPIs ── */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 16px;
   margin-bottom: 24px;
 }
@@ -412,8 +412,8 @@
     margin-bottom: 16px;
   }
 
-  /* 3rd KPI full width on mobile */
-  .kpi-grid > :last-child:nth-child(3) {
+  /* último KPI a ancho completo si queda solo en su fila (número impar de tarjetas) */
+  .kpi-grid > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 

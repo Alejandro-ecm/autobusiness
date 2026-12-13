@@ -28,12 +28,18 @@ public class DashboardService {
     public Map<String, Object> getOwnerDashboard(UUID businessId) {
         Instant now = Instant.now();
         Instant todayStart = now.truncatedTo(ChronoUnit.DAYS);
+        Instant yesterdayStart = todayStart.minus(1, ChronoUnit.DAYS);
         Instant monthStart = now.minus(30, ChronoUnit.DAYS);
         Instant prevMonthStart = now.minus(60, ChronoUnit.DAYS);
+        Instant yearStart = now.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                .withDayOfYear(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
 
         BigDecimal todayRevenue = Objects.requireNonNullElse(saleRepo.sumByBusinessAndPeriod(businessId, todayStart, now), BigDecimal.ZERO);
         BigDecimal monthRevenue = Objects.requireNonNullElse(saleRepo.sumByBusinessAndPeriod(businessId, monthStart, now), BigDecimal.ZERO);
         BigDecimal prevMonthRevenue = Objects.requireNonNullElse(saleRepo.sumByBusinessAndPeriod(businessId, prevMonthStart, monthStart), BigDecimal.ZERO);
+        BigDecimal yesterdayRevenue = Objects.requireNonNullElse(saleRepo.sumByBusinessAndPeriod(businessId, yesterdayStart, todayStart), BigDecimal.ZERO);
+        BigDecimal yearRevenue = Objects.requireNonNullElse(saleRepo.sumByBusinessAndPeriod(businessId, yearStart, now), BigDecimal.ZERO);
+        Long yesterdayProductsSold = Objects.requireNonNullElse(saleRepo.sumQuantityByBusinessAndPeriod(businessId, yesterdayStart, todayStart), 0L);
 
         long todaySales = saleRepo.countByBusinessAndPeriod(businessId, todayStart, now);
         long monthSales = saleRepo.countByBusinessAndPeriod(businessId, monthStart, now);
@@ -57,7 +63,10 @@ public class DashboardService {
                         "monthRevenue", monthRevenue,
                         "monthSales", monthSales,
                         "revenueGrowth", revenueGrowth,
-                        "lowStockCount", lowStock.size()
+                        "lowStockCount", lowStock.size(),
+                        "yesterdayRevenue", yesterdayRevenue,
+                        "yesterdayProductsSold", yesterdayProductsSold,
+                        "yearRevenue", yearRevenue
                 ),
                 "insights", insights,
                 "alerts", alerts,

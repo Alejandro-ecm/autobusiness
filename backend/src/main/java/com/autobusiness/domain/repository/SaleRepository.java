@@ -35,6 +35,12 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
                                    @Param("from") Instant from,
                                    @Param("to") Instant to);
 
+    @Query("SELECT COALESCE(SUM(si.quantity), 0) FROM SaleItem si JOIN si.sale s " +
+           "WHERE s.business.id = :businessId AND s.createdAt BETWEEN :from AND :to AND s.status = 'completed'")
+    Long sumQuantityByBusinessAndPeriod(@Param("businessId") UUID businessId,
+                                        @Param("from") Instant from,
+                                        @Param("to") Instant to);
+
     @Query("SELECT s FROM Sale s WHERE s.business.id = :businessId " +
            "AND s.createdAt BETWEEN :from AND :to ORDER BY s.createdAt DESC")
     List<Sale> findByBusinessAndPeriod(@Param("businessId") UUID businessId,

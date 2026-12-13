@@ -291,12 +291,27 @@ export default function Dashboard() {
           color="green"
         />
         <KpiCard
+          label="Corte del día de ayer"
+          value={fmt(kpis.yesterdayRevenue)}
+          sub={`${kpis.yesterdayProductsSold || 0} productos vendidos`}
+          icon="🧾"
+          color="purple"
+          onClick={() => setShowCorte(true)}
+        />
+        <KpiCard
           label="Ingresos del mes"
           value={fmt(kpis.monthRevenue)}
           trend={Number(kpis.revenueGrowth || 0)}
           sub="vs mes anterior"
           icon="📈"
           color="blue"
+        />
+        <KpiCard
+          label="Ingresos anuales"
+          value={fmt(kpis.yearRevenue)}
+          sub="acumulado del año"
+          icon="🗓️"
+          color="orange"
         />
         <KpiCard
           label="Productos sin stock"

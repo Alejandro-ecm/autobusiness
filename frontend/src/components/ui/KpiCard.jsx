@@ -49,13 +49,18 @@ function useCountUp(value, duration = 1000) {
   return display
 }
 
-export default function KpiCard({ label, value, sub, trend, icon, color = 'primary' }) {
+export default function KpiCard({ label, value, sub, trend, icon, color = 'primary', onClick }) {
   const isPositive = trend > 0
   const isNegative = trend < 0
   const display = useCountUp(value)
 
   return (
-    <div className={`kpi-card kpi-card--${color}`}>
+    <div
+      className={`kpi-card kpi-card--${color}${onClick ? ' kpi-card--clickable' : ''}`}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+    >
       <div className="kpi-header">
         <span className="kpi-label">{label}</span>
         {icon && <span className="kpi-icon">{icon}</span>}
