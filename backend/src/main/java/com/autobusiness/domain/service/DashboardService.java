@@ -96,7 +96,7 @@ public class DashboardService {
         }).toList();
 
         List<Object[]> topRaw = saleRepo.topProductsByRevenueWithCost(businessId, from, now);
-        List<Map<String, Object>> topProducts = topRaw.stream().limit(5).map(r -> {
+        List<Map<String, Object>> topProducts = topRaw.stream().limit(15).map(r -> {
             BigDecimal rRevenue = (BigDecimal) r[3];
             BigDecimal rCost = (BigDecimal) r[4];
             BigDecimal rMargin = rRevenue.compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO :
