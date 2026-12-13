@@ -184,7 +184,12 @@
 /* Advice */
 .advice-section { display: flex; flex-direction: column; gap: 14px; }
 .advice-header { display: flex; align-items: center; gap: 14px; padding: 16px 20px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; }
-.advice-card { display: flex; gap: 14px; padding: 16px 20px; border-radius: 12px; border: 1px solid; }
+.advice-subtitle { font-size: 15px; font-weight: 700; color: #0f172a; margin: 10px 0 2px; }
+.advice-card {
+  display: flex; gap: 14px; padding: 16px 20px; border-radius: 12px; border: 1px solid;
+  opacity: 0; animation: advice-slide-in .45s ease both;
+}
+@keyframes advice-slide-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
 .advice-card--red { background: #fff1f2; border-color: #fca5a5; }
 .advice-card--yellow { background: #fffbeb; border-color: #fcd34d; }
 .advice-card--green { background: #f0fdf4; border-color: #86efac; }
@@ -192,6 +197,35 @@
 .advice-icon { font-size: 24px; flex-shrink: 0; margin-top: 2px; }
 .advice-title { font-weight: 700; font-size: 15px; color: #0f172a; margin-bottom: 4px; }
 .advice-text { font-size: 14px; color: #334155; line-height: 1.5; }
+
+/* ── Tabla resumen ejecutivo ── */
+.advice-stats-card { padding: 20px 22px; }
+.advice-stats-table { display: flex; flex-direction: column; }
+.advice-stats-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 2px; border-bottom: 1px solid #f1f5f9; opacity: 0;
+  animation: fade-up .4s ease both;
+}
+.advice-stats-row:last-child { border-bottom: none; }
+.advice-stats-label { font-size: 13.5px; color: #475569; font-weight: 600; }
+.advice-stats-value { font-size: 14.5px; color: #0f172a; font-weight: 700; }
+
+/* ── Estrategias para crecer (grid) ── */
+.advice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.advice-grid-card {
+  position: relative; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+  padding: 18px 18px 16px; opacity: 0; animation: fade-up .45s ease both;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.advice-grid-card:hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(99,102,241,.14); border-color: #c7d2fe; }
+.advice-grid-badge {
+  position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; border-radius: 50%;
+  background: #eef2ff; color: #4f46e5; font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.advice-grid-icon { font-size: 26px; margin-bottom: 10px; }
+.advice-grid-title { font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 6px; padding-right: 24px; }
+.advice-grid-text { font-size: 13px; color: #475569; line-height: 1.5; }
 
 /* ── Lista completa de productos con stock bajo ── */
 .lowstock-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }

@@ -519,16 +519,22 @@ export default function Finance() {
       { level: 'blue', icon: '🧮', title: 'Registra TODO en la Caja', text: 'Cobra siempre desde la Caja, aunque sea una venta pequeña. Mientras más completos tus datos, mejores y más exactos serán estos consejos para tu tienda.' },
       { level: 'blue', icon: '🔄', title: 'Detecta productos que no rotan', text: 'Identifica los productos que llevan semanas sin venderse y ponlos en oferta o promoción. Ese dinero "dormido" en el estante lo puedes reinvertir en lo que sí vende.' },
       { level: 'blue', icon: '🤝', title: 'Negocia con tus proveedores', text: 'Pide descuento por volumen o busca un segundo proveedor para comparar precios. Bajar 5% tu costo es ganancia directa sin vender un solo producto más.' },
+      { level: 'blue', icon: '🎯', title: 'Define una meta de venta diaria', text: 'Pon una meta clara de ventas por día (ej. $1,500) y compártela con tu equipo. Lo que se mide y se persigue es más fácil de lograr que una meta mental vaga.' },
+      { level: 'blue', icon: '📊', title: 'Revisa tus números cada semana', text: 'Dedica 15 minutos cada lunes a revisar esta pantalla de Finanzas. Detectar un problema a tiempo (una caída, un producto agotado) te ahorra semanas de pérdidas.' },
+      { level: 'blue', icon: '🎉', title: 'Activa promociones en temporada baja', text: 'Cuando las ventas bajen, lanza un 2x1 o descuento relámpago por tiempo limitado. Mover inventario con margen bajo es mejor que dejarlo parado sin vender nada.' },
+      { level: 'blue', icon: '👥', title: 'Capacita a tu equipo en ventas', text: 'Un cajero que sabe recomendar y cerrar ventas vende más que uno que solo cobra. Invertir 30 minutos en enseñarles frases de venta se nota en el ticket promedio.' },
+      { level: 'blue', icon: '🔁', title: 'Crea un programa de recompra', text: 'Ofrece un pequeño beneficio (un descuento, un producto de regalo) a quien compre varias veces al mes. Un cliente que vuelve vale más que uno que compra una sola vez.' },
+      { level: 'blue', icon: '📣', title: 'Pide reseñas y recomendaciones', text: 'Pide a tus clientes satisfechos que te recomienden con sus conocidos o dejen una reseña. El boca a boca sigue siendo la publicidad más barata y efectiva que existe.' },
     ]
 
-    // Completa hasta 8 consejos sin repetir títulos
+    // Completa hasta 15 consejos sin repetir títulos
     const seen = new Set(tips.map(t => t.title))
     for (const g of growth) {
-      if (tips.length >= 8) break
+      if (tips.length >= 15) break
       if (!seen.has(g.title)) { tips.push(g); seen.add(g.title) }
     }
 
-    return tips.slice(0, 8)
+    return tips.slice(0, 15)
   }
 
   useEffect(() => {
@@ -1107,30 +1113,93 @@ export default function Finance() {
       )}
 
       {/* Tab: Consejos IA */}
-      {activeTab === 'consejos' && (
+      {activeTab === 'consejos' && (() => {
+        const diagnostics = advice.filter(t => t.level !== 'blue')
+        const strategies = advice.filter(t => t.level === 'blue')
+        const marginVal = Number(data.margin || 0)
+        const marginColor = marginVal < 15 ? '#ef4444' : marginVal < 25 ? '#f59e0b' : '#10b981'
+        return (
         <div className="advice-section">
           <div className="advice-header">
             <span style={{ fontSize: 28 }}>🤖</span>
             <div>
               <h3 style={{ margin: 0, fontWeight: 700 }}>Análisis inteligente de tu negocio</h3>
-              <p className="text-soft" style={{ fontSize: 13 }}>Basado en tus datos reales de los últimos 30 días</p>
+              <p className="text-soft" style={{ fontSize: 13 }}>Diagnóstico y estrategias basados en tus datos reales de los últimos 30 días</p>
             </div>
           </div>
-          {advice.length > 0 ? advice.map((tip, i) => (
-            <div key={i} className={`advice-card advice-card--${tip.level}`}>
-              <div className="advice-icon">{tip.icon}</div>
-              <div className="advice-body">
-                <div className="advice-title">{tip.title}</div>
-                <div className="advice-text">{tip.text}</div>
+
+          {/* Tabla resumen de indicadores */}
+          <div className="card advice-stats-card">
+            <h4 className="advice-subtitle">Resumen ejecutivo</h4>
+            <div className="advice-stats-table">
+              <div className="advice-stats-row" style={{ animationDelay: '0.05s' }}>
+                <span className="advice-stats-label">📐 Margen de ganancia</span>
+                <span className="advice-stats-value" style={{ color: marginColor }}>{pct(marginVal)}</span>
+              </div>
+              <div className="advice-stats-row" style={{ animationDelay: '0.1s' }}>
+                <span className="advice-stats-label">💰 Ingresos (30 días)</span>
+                <span className="advice-stats-value">{fmt(data.revenue)}</span>
+              </div>
+              <div className="advice-stats-row" style={{ animationDelay: '0.15s' }}>
+                <span className="advice-stats-label">📦 Costo total (30 días)</span>
+                <span className="advice-stats-value">{fmt(data.cost)}</span>
+              </div>
+              <div className="advice-stats-row" style={{ animationDelay: '0.2s' }}>
+                <span className="advice-stats-label">🏆 Producto estrella</span>
+                <span className="advice-stats-value">{data.topProducts?.[0]?.name || 'Sin datos'}</span>
+              </div>
+              <div className="advice-stats-row" style={{ animationDelay: '0.25s' }}>
+                <span className="advice-stats-label">📊 Tendencia semanal</span>
+                <span className="advice-stats-value" style={{ color: weekTrend == null ? '#64748b' : weekTrend >= 0 ? '#10b981' : '#ef4444' }}>
+                  {weekTrend == null ? 'Sin datos suficientes' : `${weekTrend >= 0 ? '▲' : '▼'} ${pct(Math.abs(weekTrend))}`}
+                </span>
+              </div>
+              <div className="advice-stats-row" style={{ animationDelay: '0.3s' }}>
+                <span className="advice-stats-label">⚠️ Productos con stock bajo</span>
+                <span className="advice-stats-value" style={{ color: lowStock.length > 0 ? '#f59e0b' : '#10b981' }}>{lowStock.length}</span>
               </div>
             </div>
-          )) : (
+          </div>
+
+          {diagnostics.length > 0 && (
+            <>
+              <h4 className="advice-subtitle">Diagnóstico de tu negocio</h4>
+              {diagnostics.map((tip, i) => (
+                <div key={i} className={`advice-card advice-card--${tip.level}`} style={{ animationDelay: `${i * 0.08}s` }}>
+                  <div className="advice-icon">{tip.icon}</div>
+                  <div className="advice-body">
+                    <div className="advice-title">{tip.title}</div>
+                    <div className="advice-text">{tip.text}</div>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+
+          {strategies.length > 0 && (
+            <>
+              <h4 className="advice-subtitle">Estrategias para crecer ({strategies.length})</h4>
+              <div className="advice-grid">
+                {strategies.map((tip, i) => (
+                  <div key={i} className="advice-grid-card" style={{ animationDelay: `${i * 0.06}s` }}>
+                    <div className="advice-grid-badge">{i + 1}</div>
+                    <div className="advice-grid-icon">{tip.icon}</div>
+                    <div className="advice-grid-title">{tip.title}</div>
+                    <div className="advice-grid-text">{tip.text}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {advice.length === 0 && (
             <div className="card" style={{ padding: 40, textAlign: 'center' }}>
               <p className="text-soft">No hay datos suficientes para generar consejos.</p>
             </div>
           )}
         </div>
-      )}
+        )
+      })()}
     </div>
   )
 }
