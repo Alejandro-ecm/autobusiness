@@ -48,6 +48,29 @@
   display: none;
 }
 
+/* 🎄 Tema navideño — banner de escritorio (ver src/config/season.js) */
+.xmas-desktop-banner {
+  display: none;
+}
+@media (min-width: 769px) {
+  .xmas-desktop-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: linear-gradient(135deg, #15803d 0%, #14532d 100%);
+    color: #fff;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: .3px;
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    flex-shrink: 0;
+  }
+}
+
 /* ── Backdrop ────────────────────────────────────────────────── */
 .sidebar-backdrop {
   display: none;
@@ -110,8 +133,8 @@
   }
 
   .mobile-topbar-xmas-msg {
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 800;
     color: #bbf7d0;
     letter-spacing: .1px;
   }

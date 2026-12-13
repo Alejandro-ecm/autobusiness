@@ -46,6 +46,10 @@ export default function AppLayout({ children }) {
       </button>
 
       <div className="app-content">
+        {XMAS_THEME && (
+          <div className="xmas-desktop-banner">🎄 ¡Feliz Navidad! 🎄</div>
+        )}
+
         <header className={`mobile-topbar${XMAS_THEME ? ' mobile-topbar--xmas' : ''}`}>
           <button
             className={`hamburger${open ? ' is-open' : ''}`}

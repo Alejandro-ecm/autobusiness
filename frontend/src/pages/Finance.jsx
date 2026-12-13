@@ -60,23 +60,75 @@ function BarChart({ data }) {
   )
 }
 
-function MiniSparkline({ data, color = '#6366f1' }) {
-  if (!data?.length || data.length < 2) return null
-  const vals = data.map(d => Number(d.revenue))
-  const max = Math.max(...vals, 1)
-  const min = Math.min(...vals)
-  const range = max - min || 1
-  const W = 80, H = 32
-  const pts = vals.map((v, i) => {
-    const x = (i / (vals.length - 1)) * W
-    const y = H - ((v - min) / range) * (H - 4) - 2
-    return `${x.toFixed(1)},${y.toFixed(1)}`
-  }).join(' ')
-  const lastUp = vals[vals.length - 1] >= vals[vals.length - 2]
+const PIE_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#3b82f6', '#14b8a6', '#f97316']
+
+function PieChart({ items }) {
+  const total = items.reduce((s, it) => s + Number(it.value), 0) || 1
+  const r = 56, cx = 70, cy = 70, stroke = 26
+  const circ = 2 * Math.PI * r
+  let offset = 0
   return (
-    <svg width={W} height={H} className="sparkline">
-      <polyline points={pts} fill="none" stroke={lastUp ? '#10b981' : '#ef4444'} strokeWidth="2" strokeLinejoin="round" />
+    <svg width={140} height={140} viewBox="0 0 140 140" className="pie-chart">
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#f1f5f9" strokeWidth={stroke} />
+      {items.map((it, i) => {
+        const frac = Number(it.value) / total
+        const dash = frac * circ
+        const dashOffset = -offset
+        offset += dash
+        return (
+          <g key={i} className="pie-slice" style={{ animationDelay: `${i * 0.12}s` }}>
+            <circle cx={cx} cy={cy} r={r} fill="none" stroke={PIE_COLORS[i % PIE_COLORS.length]}
+              strokeWidth={stroke} strokeDasharray={`${dash} ${circ - dash}`}
+              strokeDashoffset={dashOffset} transform={`rotate(-90 ${cx} ${cy})`} strokeLinecap="butt">
+              <title>{it.label}: {pct(frac * 100)} ({fmt(it.value)})</title>
+            </circle>
+          </g>
+        )
+      })}
     </svg>
+  )
+}
+
+const WEEKDAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+function WeekdayChart({ daily }) {
+  if (!daily?.length) return <div className="chart-empty">Sin datos suficientes</div>
+  const totals = Array(7).fill(0)
+  const counts = Array(7).fill(0)
+  daily.forEach(d => {
+    const dow = new Date(d.day + 'T12:00:00').getDay()
+    totals[dow] += Number(d.revenue)
+    counts[dow] += 1
+  })
+  const avg = totals.map((t, i) => counts[i] ? t / counts[i] : 0)
+  const max = Math.max(...avg, 1)
+  const bestIdx = avg.indexOf(Math.max(...avg))
+  const worstIdx = avg.reduce((worst, v, i) => (counts[i] > 0 && v < avg[worst] || counts[worst] === 0) ? i : worst, 0)
+  return (
+    <div>
+      <div className="weekday-chart">
+        {WEEKDAY_LABELS.map((lbl, i) => (
+          <div key={i} className="weekday-col" style={{ animationDelay: `${i * 0.06}s` }}>
+            <span className="weekday-amount">{avg[i] > 0 ? fmt(avg[i]).replace('.00', '') : ''}</span>
+            <div className="weekday-bar-wrap">
+              <div
+                className={`weekday-bar${i === bestIdx && avg[i] > 0 ? ' weekday-bar--best' : ''}`}
+                style={{ height: `${Math.max(2, (avg[i] / max) * 100)}%` }}
+              />
+            </div>
+            <span className="weekday-lbl">{lbl}</span>
+          </div>
+        ))}
+      </div>
+      {avg[bestIdx] > 0 && (
+        <div className="weekday-insight">
+          💡 Los <strong>{WEEKDAY_LABELS[bestIdx]}</strong> son tu mejor día — vendes en promedio {fmt(avg[bestIdx])}. Asegúrate de tener stock completo ese día.
+          {counts[worstIdx] > 0 && avg[worstIdx] < avg[bestIdx] * 0.5 && (
+            <> Los <strong>{WEEKDAY_LABELS[worstIdx]}</strong> son flojos — considera una promoción ese día.</>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -260,77 +312,77 @@ export default function Finance() {
         </div>
       </div>
 
-      {/* Banner HOY */}
-      {today && (
-        <div className="finance-today-banner">
-          <div className="finance-today-item">
-            <span className="finance-today-icon">📅</span>
-            <div>
-              <div className="finance-today-val">{fmt(today.todayRevenue)}</div>
-              <div className="finance-today-lbl">Ingresos hoy</div>
-            </div>
-          </div>
-          <div className="finance-today-divider" />
-          <div className="finance-today-item">
-            <span className="finance-today-icon">🛒</span>
-            <div>
-              <div className="finance-today-val">{today.todaySales}</div>
-              <div className="finance-today-lbl">Ventas hoy</div>
-            </div>
-          </div>
-          <div className="finance-today-divider" />
-          <div className="finance-today-item">
-            <span className="finance-today-icon">{Number(today.revenueGrowth) >= 0 ? '📈' : '📉'}</span>
-            <div>
-              <div className="finance-today-val" style={{ color: Number(today.revenueGrowth) >= 0 ? '#059669' : '#ef4444' }}>
-                {Number(today.revenueGrowth) >= 0 ? '+' : ''}{pct(today.revenueGrowth)}
-              </div>
-              <div className="finance-today-lbl">vs mes anterior</div>
-            </div>
-          </div>
-          {Number(data.margin) > 0 && (
-            <>
-              <div className="finance-today-divider" />
-              <div className="finance-today-item finance-today-profit">
-                <span className="finance-today-icon">💵</span>
-                <div>
-                  <div className="finance-today-val" style={{ color: '#059669' }}>
-                    {fmt(Number(today.todayRevenue) * (Number(data.margin) / 100))}
-                  </div>
-                  <div className="finance-today-lbl">Utilidad est. hoy ({pct(data.margin)} margen)</div>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* KPI Cards */}
-      <div className="finance-kpis">
-        <KpiCard icon="💰" label="Ingresos 30 días" value={fmt(data.revenue)} color="primary"
-          trend={Number(data.revenueGrowth || 0)} sub="vs mes anterior" />
-        <KpiCard icon="📦" label="Costo de ventas" value={fmt(data.cost)} color="warning"
-          trend={null} sub="Costo directo de productos" />
-        <KpiCard icon="📈" label="Ganancia bruta" value={fmt(data.grossProfit)} color="success"
-          trend={null} sub={`Margen ${pct(data.margin)}`} />
-        <KpiCard icon="🗓" label="Ventas última semana" value={fmt(weekRevenue)} color="info"
-          trend={weekTrend} sub={weekTrend != null ? 'vs semana anterior' : 'semana en curso'} />
-      </div>
-
-      <div className="finance-kpis">
-        <KpiCard icon="🔁" label="Entradas por transferencia" value={fmt(data.incomingTransferCost)} color="success"
-          trend={null} sub="Inventario recibido a costo" />
-        <KpiCard icon="📤" label="Salidas por transferencia" value={fmt(data.outgoingTransferCost)} color="warning"
-          trend={null} sub="Inventario enviado a costo" />
-        <KpiCard icon="🏪" label="Inversión en inventario" value={fmt(data.inventoryInvestment)} color="primary"
-          trend={null} sub="Compras + entradas por transferencia" />
-        <KpiCard icon="🧾" label="Caja operativa" value={fmt(data.netCash)} color="info"
-          trend={null} sub="Ventas - compras a proveedores" />
-      </div>
-
       {/* Tab: Resumen */}
       {activeTab === 'resumen' && (
         <>
+        {/* Banner HOY */}
+        {today && (
+          <div className="finance-today-banner">
+            <div className="finance-today-item">
+              <span className="finance-today-icon">📅</span>
+              <div>
+                <div className="finance-today-val">{fmt(today.todayRevenue)}</div>
+                <div className="finance-today-lbl">Ingresos hoy</div>
+              </div>
+            </div>
+            <div className="finance-today-divider" />
+            <div className="finance-today-item">
+              <span className="finance-today-icon">🛒</span>
+              <div>
+                <div className="finance-today-val">{today.todaySales}</div>
+                <div className="finance-today-lbl">Ventas hoy</div>
+              </div>
+            </div>
+            <div className="finance-today-divider" />
+            <div className="finance-today-item">
+              <span className="finance-today-icon">{Number(today.revenueGrowth) >= 0 ? '📈' : '📉'}</span>
+              <div>
+                <div className="finance-today-val" style={{ color: Number(today.revenueGrowth) >= 0 ? '#059669' : '#ef4444' }}>
+                  {Number(today.revenueGrowth) >= 0 ? '+' : ''}{pct(today.revenueGrowth)}
+                </div>
+                <div className="finance-today-lbl">vs mes anterior</div>
+              </div>
+            </div>
+            {Number(data.margin) > 0 && (
+              <>
+                <div className="finance-today-divider" />
+                <div className="finance-today-item finance-today-profit">
+                  <span className="finance-today-icon">💵</span>
+                  <div>
+                    <div className="finance-today-val" style={{ color: '#059669' }}>
+                      {fmt(Number(today.todayRevenue) * (Number(data.margin) / 100))}
+                    </div>
+                    <div className="finance-today-lbl">Utilidad est. hoy ({pct(data.margin)} margen)</div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* KPI Cards */}
+        <div className="finance-kpis">
+          <KpiCard icon="💰" label="Ingresos 30 días" value={fmt(data.revenue)} color="primary"
+            trend={Number(data.revenueGrowth || 0)} sub="vs mes anterior" />
+          <KpiCard icon="📦" label="Costo de ventas" value={fmt(data.cost)} color="warning"
+            trend={null} sub="Costo directo de productos" />
+          <KpiCard icon="📈" label="Ganancia bruta" value={fmt(data.grossProfit)} color="success"
+            trend={null} sub={`Margen ${pct(data.margin)}`} />
+          <KpiCard icon="🗓" label="Ventas última semana" value={fmt(weekRevenue)} color="info"
+            trend={weekTrend} sub={weekTrend != null ? 'vs semana anterior' : 'semana en curso'} />
+        </div>
+
+        <div className="finance-kpis">
+          <KpiCard icon="🔁" label="Entradas por transferencia" value={fmt(data.incomingTransferCost)} color="success"
+            trend={null} sub="Inventario recibido a costo" />
+          <KpiCard icon="📤" label="Salidas por transferencia" value={fmt(data.outgoingTransferCost)} color="warning"
+            trend={null} sub="Inventario enviado a costo" />
+          <KpiCard icon="🏪" label="Inversión en inventario" value={fmt(data.inventoryInvestment)} color="primary"
+            trend={null} sub="Compras + entradas por transferencia" />
+          <KpiCard icon="🧾" label="Caja operativa" value={fmt(data.netCash)} color="info"
+            trend={null} sub="Ventas - compras a proveedores" />
+        </div>
+
         {/* Month vs prev month comparison */}
         <div className="month-compare-bar card">
           <div className="month-compare-item">
@@ -432,6 +484,7 @@ export default function Finance() {
 
       {/* Tab: Tendencia */}
       {activeTab === 'tendencia' && (
+        <>
         <div className="card finance-chart-card">
           <div className="chart-header">
             <h3 className="section-title">Ingresos diarios — últimos 30 días</h3>
@@ -473,10 +526,56 @@ export default function Finance() {
             </div>
           )}
         </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 className="section-title" style={{ marginBottom: 4 }}>¿Qué día de la semana vendes más?</h3>
+          <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Promedio de ingresos por día de la semana — últimos 30 días</p>
+          <WeekdayChart daily={data.daily} />
+        </div>
+        </>
       )}
 
       {/* Tab: Productos */}
       {activeTab === 'productos' && (
+        <>
+        {data.topProducts?.length > 0 && (
+          <div className="card finance-grid-2" style={{ marginBottom: 20, display: 'grid' }}>
+            <div>
+              <h3 className="section-title" style={{ marginBottom: 16 }}>Reparto de ingresos por producto</h3>
+              <div className="margin-center" style={{ justifyContent: 'flex-start' }}>
+                <PieChart items={data.topProducts.map(p => ({ label: p.name, value: p.revenue }))} />
+                <div className="margin-legend">
+                  {data.topProducts.map((p, i) => {
+                    const total = data.topProducts.reduce((s, x) => s + Number(x.revenue), 0) || 1
+                    return (
+                      <div className="margin-row" key={i}>
+                        <span className="dot" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                        <span>{p.name} — {pct((Number(p.revenue) / total) * 100)}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+            <div>
+              <h3 className="section-title" style={{ marginBottom: 16 }}>Unidades vendidas</h3>
+              <div className="qty-bars">
+                {data.topProducts.map((p, i) => {
+                  const maxQty = Math.max(...data.topProducts.map(x => Number(x.qty)), 1)
+                  return (
+                    <div key={i} className="qty-bar-row" style={{ animationDelay: `${i * 0.08}s` }}>
+                      <span className="qty-bar-label">{p.name}</span>
+                      <div className="qty-bar-wrap">
+                        <div className="qty-bar" style={{ width: `${(Number(p.qty) / maxQty) * 100}%`, background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                      </div>
+                      <span className="qty-bar-value">{Number(p.qty)}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
         <div className="card">
           <h3 className="section-title" style={{ marginBottom: 20 }}>Productos más rentables — 30 días</h3>
           {data.topProducts?.length > 0 ? (
@@ -490,14 +589,13 @@ export default function Finance() {
                     <div className="top-product-info">
                       <div className="top-product-name">{p.name}</div>
                       <div className="top-product-bar-wrap">
-                        <div className="top-product-bar" style={{ width: `${barPct}%` }} />
+                        <div className="top-product-bar" style={{ width: `${barPct}%`, animationDelay: `${i * 0.08}s` }} />
                       </div>
                     </div>
                     <div className="top-product-stats">
                       <div className="font-semibold text-success">{fmt(p.revenue)}</div>
                       <div className="text-soft text-sm">{Number(p.qty)} vendidos</div>
                     </div>
-                    <MiniSparkline data={data.daily} />
                   </div>
                 )
               })}
@@ -508,6 +606,7 @@ export default function Finance() {
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* Tab: Consejos IA */}
