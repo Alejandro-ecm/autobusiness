@@ -227,6 +227,29 @@
 .advice-grid-title { font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 6px; padding-right: 24px; }
 .advice-grid-text { font-size: 13px; color: #475569; line-height: 1.5; }
 
+/* ── Indicadores con datos reales (tablas/mini-gráficas dentro de Consejos) ── */
+.advice-data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+.advice-data-card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 20px;
+  opacity: 0; animation: advice-slide-in .45s ease both;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.advice-data-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(99,102,241,.12); border-color: #c7d2fe; }
+.advice-data-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.advice-data-icon { font-size: 22px; }
+.advice-data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.advice-data-table th {
+  text-align: left; font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase;
+  letter-spacing: .03em; padding: 0 8px 8px; border-bottom: 1px solid #f1f5f9;
+}
+.advice-data-table td { padding: 8px; border-bottom: 1px solid #f8fafc; color: #334155; font-weight: 600; vertical-align: middle; }
+.advice-data-table tr:last-child td { border-bottom: none; }
+.advice-data-bar-wrap { position: relative; display: flex; align-items: center; height: 18px; background: #f1f5f9; border-radius: 6px; overflow: hidden; min-width: 70px; }
+.advice-data-bar { position: absolute; left: 0; top: 0; bottom: 0; background: #6366f1; border-radius: 6px; animation: hbar-grow .6s ease both; }
+.advice-data-bar-wrap span { position: relative; z-index: 1; margin-left: 8px; font-size: 11px; font-weight: 700; color: #1e293b; }
+@keyframes hbar-grow { from { width: 0; } }
+.advice-data-insight { margin-top: 12px; padding: 10px 12px; background: #f8fafc; border-left: 3px solid #6366f1; border-radius: 0 8px 8px 0; font-size: 13px; color: #334155; line-height: 1.5; }
+
 /* ── Lista completa de productos con stock bajo ── */
 .lowstock-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
 .lowstock-row {

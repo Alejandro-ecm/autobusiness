@@ -275,7 +275,7 @@ export default function Dashboard() {
           <button className="btn btn-outline" style={{ fontSize: 13 }} onClick={() => navigate('/store-admin')}>
             ⚙️ Gestionar tienda
           </button>
-          <button className="btn btn-outline" style={{ fontSize: 13 }} onClick={() => setShowCorte(true)}>
+          <button className="btn btn-success" style={{ fontSize: 13 }} onClick={() => setShowCorte(true)}>
             🧾 Ver cortes de caja
           </button>
         </div>

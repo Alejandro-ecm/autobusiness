@@ -1118,6 +1118,25 @@ export default function Finance() {
         const strategies = advice.filter(t => t.level === 'blue')
         const marginVal = Number(data.margin || 0)
         const marginColor = marginVal < 15 ? '#ef4444' : marginVal < 25 ? '#f59e0b' : '#10b981'
+
+        const paymentData = data.paymentMethods || []
+        const paymentTotal = paymentData.reduce((s, p) => s + Number(p.revenue), 0)
+        const channelData = data.channels || []
+        const channelTotal = channelData.reduce((s, c) => s + Number(c.revenue), 0)
+        const topCategories = [...categoryEarnings].sort((a, b) => Number(b.profit) - Number(a.profit)).slice(0, 3)
+        const weekdayAvg = (() => {
+          const totals = [0, 0, 0, 0, 0, 0, 0]
+          const counts = [0, 0, 0, 0, 0, 0, 0]
+          ;(data.daily || []).forEach(d => {
+            const idx = new Date(d.day + 'T12:00:00').getDay()
+            totals[idx] += Number(d.revenue)
+            counts[idx]++
+          })
+          return totals.map((t, i) => counts[i] ? t / counts[i] : 0)
+        })()
+        const bestDayIdx = weekdayAvg.indexOf(Math.max(...weekdayAvg))
+        const worstDayIdx = weekdayAvg.reduce((worst, v, i) => (v > 0 && (worst === -1 || v < weekdayAvg[worst])) ? i : worst, -1)
+
         return (
         <div className="advice-section">
           <div className="advice-header">
@@ -1175,6 +1194,160 @@ export default function Finance() {
               ))}
             </>
           )}
+
+          <h4 className="advice-subtitle">Indicadores con datos reales</h4>
+          <div className="advice-data-grid">
+            {paymentData.length > 0 && (() => {
+              const sorted = [...paymentData].sort((a, b) => Number(b.revenue) - Number(a.revenue))
+              const cash = paymentData.find(p => p.method === 'cash')
+              const cashShare = cash && paymentTotal > 0 ? (Number(cash.revenue) / paymentTotal) * 100 : 0
+              return (
+                <div className="advice-data-card" style={{ animationDelay: '0.05s' }}>
+                  <div className="advice-data-head">
+                    <span className="advice-data-icon">💳</span>
+                    <div className="advice-grid-title">Cómo te pagan tus clientes</div>
+                  </div>
+                  <table className="advice-data-table">
+                    <thead><tr><th>Método</th><th>Ingresos</th><th>%</th></tr></thead>
+                    <tbody>
+                      {sorted.map((p, i) => {
+                        const share = paymentTotal > 0 ? (Number(p.revenue) / paymentTotal) * 100 : 0
+                        return (
+                          <tr key={i}>
+                            <td>{PAYMENT_LABELS[p.method] || p.method}</td>
+                            <td>{fmt(p.revenue)}</td>
+                            <td>
+                              <div className="advice-data-bar-wrap">
+                                <div className="advice-data-bar" style={{ width: `${share}%` }} />
+                                <span>{pct(share)}</span>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                  <div className="advice-data-insight">
+                    {cashShare > 70
+                      ? `💡 El ${pct(cashShare)} de tus ventas son en efectivo. Ofrecer tarjeta o transferencia puede atraer clientes que no cargan efectivo.`
+                      : '💡 Tienes buena diversificación de métodos de pago — eso reduce el riesgo de perder ventas por falta de efectivo.'}
+                  </div>
+                </div>
+              )
+            })()}
+
+            {channelData.length > 0 && (() => {
+              const online = channelData.find(c => c.channel === 'online')
+              const onlineShare = online && channelTotal > 0 ? (Number(online.revenue) / channelTotal) * 100 : 0
+              return (
+                <div className="advice-data-card" style={{ animationDelay: '0.1s' }}>
+                  <div className="advice-data-head">
+                    <span className="advice-data-icon">🛍️</span>
+                    <div className="advice-grid-title">De dónde vienen tus ventas</div>
+                  </div>
+                  <table className="advice-data-table">
+                    <thead><tr><th>Canal</th><th>Ingresos</th><th>%</th></tr></thead>
+                    <tbody>
+                      {channelData.map((c, i) => {
+                        const share = channelTotal > 0 ? (Number(c.revenue) / channelTotal) * 100 : 0
+                        return (
+                          <tr key={i}>
+                            <td>{CHANNEL_LABELS[c.channel] || c.channel}</td>
+                            <td>{fmt(c.revenue)}</td>
+                            <td>
+                              <div className="advice-data-bar-wrap">
+                                <div className="advice-data-bar" style={{ width: `${share}%` }} />
+                                <span>{pct(share)}</span>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                  <div className="advice-data-insight">
+                    {onlineShare < 15
+                      ? '💡 Tu tienda online casi no genera ventas. Comparte el link con tus clientes por WhatsApp — es una oportunidad que no estás aprovechando.'
+                      : `💡 Tu tienda online ya aporta el ${pct(onlineShare)} de tus ingresos. Sigue promoviéndola para que crezca más.`}
+                  </div>
+                </div>
+              )
+            })()}
+
+            {cashierRanking.length > 1 && (() => {
+              const top = cashierRanking[0]
+              const bottom = cashierRanking[cashierRanking.length - 1]
+              const gap = Number(top.revenue) > 0 ? ((Number(top.revenue) - Number(bottom.revenue)) / Number(top.revenue)) * 100 : 0
+              return (
+                <div className="advice-data-card" style={{ animationDelay: '0.15s' }}>
+                  <div className="advice-data-head">
+                    <span className="advice-data-icon">👤</span>
+                    <div className="advice-grid-title">Desempeño de tu equipo</div>
+                  </div>
+                  <LabelBarChart items={cashierRanking.slice(0, 5).map(c => ({ label: c.name, value: Number(c.revenue) }))} horizontal vivid />
+                  <div className="advice-data-insight">
+                    {gap > 40
+                      ? `💡 ${top.name} vende ${pct(gap)} más que ${bottom.name}. Comparte sus técnicas de venta con el resto del equipo.`
+                      : '💡 Tu equipo tiene un desempeño parejo — buena señal de consistencia en el servicio al cliente.'}
+                  </div>
+                </div>
+              )
+            })()}
+
+            {topCategories.length > 0 && (
+              <div className="advice-data-card" style={{ animationDelay: '0.2s' }}>
+                <div className="advice-data-head">
+                  <span className="advice-data-icon">🗂️</span>
+                  <div className="advice-grid-title">Tus categorías más rentables</div>
+                </div>
+                <table className="advice-data-table">
+                  <thead><tr><th>Categoría</th><th>Ganancia</th><th>Unidades</th></tr></thead>
+                  <tbody>
+                    {topCategories.map((c, i) => (
+                      <tr key={i}>
+                        <td>{c.name}</td>
+                        <td style={{ color: '#10b981', fontWeight: 700 }}>{fmt(c.profit)}</td>
+                        <td>{Number(c.units).toLocaleString('es-MX')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="advice-data-insight">
+                  {`💡 "${topCategories[0].name}" es tu categoría más rentable con ${fmt(topCategories[0].profit)} de ganancia. Destínale más espacio en tienda y más inversión en promoción.`}
+                </div>
+              </div>
+            )}
+
+            {weekdayAvg.some(v => v > 0) && (
+              <div className="advice-data-card" style={{ animationDelay: '0.25s' }}>
+                <div className="advice-data-head">
+                  <span className="advice-data-icon">📅</span>
+                  <div className="advice-grid-title">Tu semana en números</div>
+                </div>
+                <table className="advice-data-table">
+                  <thead><tr><th>Día</th><th>Venta promedio</th><th></th></tr></thead>
+                  <tbody>
+                    {WEEKDAY_LABELS.map((lbl, i) => (
+                      <tr key={i}>
+                        <td>{lbl}{i === bestDayIdx && weekdayAvg[i] > 0 ? ' 🏆' : ''}</td>
+                        <td>{fmt(weekdayAvg[i])}</td>
+                        <td style={{ width: '40%' }}>
+                          <div className="advice-data-bar-wrap">
+                            <div className="advice-data-bar" style={{ width: `${weekdayAvg[bestDayIdx] > 0 ? (weekdayAvg[i] / weekdayAvg[bestDayIdx]) * 100 : 0}%`, background: i === bestDayIdx ? '#10b981' : '#6366f1' }} />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="advice-data-insight">
+                  {worstDayIdx >= 0 && worstDayIdx !== bestDayIdx
+                    ? `💡 Vendes más los ${WEEKDAY_LABELS[bestDayIdx]} (${fmt(weekdayAvg[bestDayIdx])} en promedio) y menos los ${WEEKDAY_LABELS[worstDayIdx]}. Usa una promoción para levantar tu día más flojo.`
+                    : `💡 Tus ${WEEKDAY_LABELS[bestDayIdx]} son tu mejor día — asegúrate de tener stock completo antes de que llegue.`}
+                </div>
+              </div>
+            )}
+          </div>
 
           {strategies.length > 0 && (
             <>
