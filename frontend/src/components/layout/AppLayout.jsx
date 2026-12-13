@@ -47,7 +47,7 @@ export default function AppLayout({ children }) {
 
       <div className="app-content">
         {XMAS_THEME && (
-          <div className="xmas-desktop-banner">🎄 ¡Feliz Navidad! 🎄</div>
+          <div className="xmas-desktop-banner">🎄 ¡Feliz Navidad y Feliz Año Nuevo 2027! 🎆</div>
         )}
 
         <header className={`mobile-topbar${XMAS_THEME ? ' mobile-topbar--xmas' : ''}`}>
@@ -60,7 +60,7 @@ export default function AppLayout({ children }) {
           </button>
           <div className="mobile-topbar-brand-wrap">
             <span className="mobile-topbar-brand">AutoBusiness</span>
-            {XMAS_THEME && <span className="mobile-topbar-xmas-msg">🎄 ¡Feliz Navidad!</span>}
+            {XMAS_THEME && <span className="mobile-topbar-xmas-msg">🎄 ¡Feliz Navidad y Feliz Año Nuevo 2027! 🎆</span>}
           </div>
         </header>
 

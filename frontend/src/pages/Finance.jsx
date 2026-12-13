@@ -132,6 +132,256 @@ function WeekdayChart({ daily }) {
   )
 }
 
+/** Barra vertical genérica con etiquetas — reusada por varias gráficas (mensual, sucursales, cajeros, etc). */
+function LabelBarChart({ items, valueFmt = fmt, colorFn, horizontal = false }) {
+  if (!items?.length) return <div className="chart-empty">Sin datos suficientes</div>
+  const max = Math.max(...items.map(it => Math.abs(Number(it.value))), 1)
+  if (horizontal) {
+    return (
+      <div className="hbar-chart">
+        {items.map((it, i) => (
+          <div key={i} className="hbar-row" style={{ animationDelay: `${i * 0.07}s` }}>
+            <span className="hbar-label">{it.label}</span>
+            <div className="hbar-track">
+              <div className="hbar-fill" style={{ width: `${(Number(it.value) / max) * 100}%`, background: colorFn ? colorFn(it) : (it.color || '#6366f1') }} />
+            </div>
+            <span className="hbar-value">{valueFmt(it.value)}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="vbar-chart">
+      {items.map((it, i) => (
+        <div key={i} className="vbar-col" style={{ animationDelay: `${i * 0.07}s` }}>
+          <span className="vbar-amount">{valueFmt(it.value)}</span>
+          <div className="vbar-track">
+            <div className="vbar-fill" style={{ height: `${Math.max(2, (Number(it.value) / max) * 100)}%`, background: colorFn ? colorFn(it) : (it.color || '#6366f1') }} />
+          </div>
+          <span className="vbar-lbl">{it.label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Barras agrupadas de 2 series (ej. ingresos vs costo por producto). */
+function GroupedBarChart({ items, labelA, labelB, colorA = '#6366f1', colorB = '#f59e0b' }) {
+  if (!items?.length) return <div className="chart-empty">Sin datos suficientes</div>
+  const max = Math.max(...items.flatMap(it => [Number(it.a), Number(it.b)]), 1)
+  return (
+    <div>
+      <div className="chart-legend" style={{ marginBottom: 12 }}>
+        <span className="legend-dot" style={{ background: colorA }} /> {labelA}
+        <span className="legend-dot" style={{ background: colorB, marginLeft: 12 }} /> {labelB}
+      </div>
+      <div className="grouped-bar-chart">
+        {items.map((it, i) => (
+          <div key={i} className="grouped-bar-col" style={{ animationDelay: `${i * 0.08}s` }}>
+            <div className="grouped-bar-pair">
+              <div className="grouped-bar" style={{ height: `${Math.max(2, (Number(it.a) / max) * 100)}%`, background: colorA }}>
+                <title>{labelA}: {fmt(it.a)}</title>
+              </div>
+              <div className="grouped-bar" style={{ height: `${Math.max(2, (Number(it.b) / max) * 100)}%`, background: colorB }}>
+                <title>{labelB}: {fmt(it.b)}</title>
+              </div>
+            </div>
+            <span className="grouped-bar-lbl">{it.label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Dispersión: cada producto como punto — eje X ingresos, eje Y margen %. */
+function ScatterChart({ items }) {
+  if (!items?.length) return <div className="chart-empty">Sin datos suficientes</div>
+  const W = 700, H = 220, PAD = 36
+  const maxX = Math.max(...items.map(it => Number(it.x)), 1)
+  const maxY = Math.max(...items.map(it => Number(it.y)), 10)
+  const minY = Math.min(...items.map(it => Number(it.y)), 0)
+  const rangeY = Math.max(maxY - minY, 1)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="scatter-chart">
+      <line x1={PAD} y1={H - PAD} x2={W - 8} y2={H - PAD} stroke="#e2e8f0" strokeWidth="1" />
+      <line x1={PAD} y1={8} x2={PAD} y2={H - PAD} stroke="#e2e8f0" strokeWidth="1" />
+      <text x={PAD} y={H - 10} fontSize="9" fill="#94a3b8">Bajo margen</text>
+      <text x={W - 90} y={H - 10} fontSize="9" fill="#94a3b8">Más ingresos →</text>
+      {items.map((it, i) => {
+        const cx = PAD + (Number(it.x) / maxX) * (W - PAD - 20)
+        const cy = H - PAD - ((Number(it.y) - minY) / rangeY) * (H - PAD - 16)
+        const color = Number(it.y) < 15 ? '#ef4444' : Number(it.y) < 30 ? '#f59e0b' : '#10b981'
+        return (
+          <g key={i} className="scatter-dot" style={{ animationDelay: `${i * 0.08}s` }}>
+            <circle cx={cx} cy={cy} r={7} fill={color} fillOpacity="0.85">
+              <title>{it.label}: {fmt(it.x)} ingresos, {pct(it.y)} margen</title>
+            </circle>
+            <text x={cx} y={cy - 10} textAnchor="middle" fontSize="8" fill="#334155">{it.label.slice(0, 10)}</text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+/** Mapa de calor: filas = semanas, columnas = días de la semana, color = ingresos. */
+function HeatmapChart({ daily }) {
+  if (!daily?.length) return <div className="chart-empty">Sin datos suficientes</div>
+  const max = Math.max(...daily.map(d => Number(d.revenue)), 1)
+  const weeks = []
+  let current = Array(7).fill(null)
+  daily.forEach(d => {
+    const dow = new Date(d.day + 'T12:00:00').getDay()
+    current[dow] = d
+    if (dow === 6) { weeks.push(current); current = Array(7).fill(null) }
+  })
+  if (current.some(c => c)) weeks.push(current)
+  const colorFor = (rev) => {
+    if (rev == null) return '#f8fafc'
+    const frac = rev / max
+    if (frac === 0) return '#f1f5f9'
+    if (frac < 0.25) return '#c7d2fe'
+    if (frac < 0.5) return '#a5b4fc'
+    if (frac < 0.75) return '#818cf8'
+    return '#6366f1'
+  }
+  return (
+    <div className="heatmap-chart">
+      <div className="heatmap-row heatmap-header">
+        {WEEKDAY_LABELS.map(l => <span key={l} className="heatmap-cell heatmap-head">{l}</span>)}
+      </div>
+      {weeks.map((w, wi) => (
+        <div key={wi} className="heatmap-row">
+          {w.map((d, di) => (
+            <div key={di} className="heatmap-cell" style={{ background: colorFor(d ? Number(d.revenue) : null), animationDelay: `${(wi * 7 + di) * 0.015}s` }}
+              title={d ? `${d.day}: ${fmt(d.revenue)}` : ''} />
+          ))}
+        </div>
+      ))}
+      <div className="heatmap-legend">
+        <span>Menos</span>
+        {['#f1f5f9', '#c7d2fe', '#a5b4fc', '#818cf8', '#6366f1'].map(c => <span key={c} className="heatmap-swatch" style={{ background: c }} />)}
+        <span>Más</span>
+      </div>
+    </div>
+  )
+}
+
+/** Ingresos acumulados en el período (área). */
+function CumulativeChart({ daily }) {
+  if (!daily?.length) return <div className="chart-empty">Sin datos suficientes</div>
+  const W = 700, H = 160, PAD_L = 8, PAD_R = 8, PAD_TOP = 10, PAD_BOT = 24
+  let acc = 0
+  const points = daily.map(d => { acc += Number(d.revenue); return acc })
+  const max = Math.max(...points, 1)
+  const chartW = W - PAD_L - PAD_R
+  const chartH = H - PAD_TOP - PAD_BOT
+  const step = chartW / (points.length - 1 || 1)
+  const coords = points.map((v, i) => [PAD_L + i * step, PAD_TOP + chartH - (v / max) * chartH])
+  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c[0]},${c[1]}`).join(' ')
+  const areaPath = `${linePath} L${coords[coords.length - 1][0]},${PAD_TOP + chartH} L${coords[0][0]},${PAD_TOP + chartH} Z`
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="cumulative-chart" preserveAspectRatio="none">
+      <path d={areaPath} fill="url(#cumGrad)" className="cumulative-area" />
+      <path d={linePath} fill="none" stroke="#6366f1" strokeWidth="2" className="cumulative-line" />
+      <defs>
+        <linearGradient id="cumGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#6366f1" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <text x={PAD_L} y={H - 6} fontSize="9" fill="#94a3b8">{daily[0]?.day?.slice(5)}</text>
+      <text x={W - 40} y={H - 6} fontSize="9" fill="#94a3b8">{daily[daily.length - 1]?.day?.slice(5)}</text>
+    </svg>
+  )
+}
+
+/** Variación % día a día — barras arriba/abajo de cero. */
+function VariationChart({ daily }) {
+  if (!daily || daily.length < 2) return <div className="chart-empty">Sin datos suficientes</div>
+  const changes = []
+  for (let i = 1; i < daily.length; i++) {
+    const prev = Number(daily[i - 1].revenue)
+    const cur = Number(daily[i].revenue)
+    const change = prev === 0 ? (cur === 0 ? 0 : 100) : ((cur - prev) / prev) * 100
+    changes.push({ day: daily[i].day, change })
+  }
+  const max = Math.max(...changes.map(c => Math.abs(c.change)), 10)
+  const W = 700, H = 160, PAD_L = 8, PAD_R = 8
+  const chartH = H - 20
+  const midY = chartH / 2 + 8
+  const step = (W - PAD_L - PAD_R) / changes.length
+  const barW = Math.max(2, step - 2)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="variation-chart" preserveAspectRatio="none">
+      <line x1={PAD_L} y1={midY} x2={W - PAD_R} y2={midY} stroke="#e2e8f0" strokeWidth="1" />
+      {changes.map((c, i) => {
+        const h = (Math.abs(c.change) / max) * (chartH / 2 - 4)
+        const x = PAD_L + i * step + (step - barW) / 2
+        const y = c.change >= 0 ? midY - h : midY
+        return (
+          <rect key={i} x={x} y={y} width={barW} height={Math.max(1, h)}
+            fill={c.change >= 0 ? '#10b981' : '#ef4444'} rx="1" opacity="0.9">
+            <title>{c.day}: {c.change >= 0 ? '+' : ''}{c.change.toFixed(1)}%</title>
+          </rect>
+        )
+      })}
+    </svg>
+  )
+}
+
+/** Proyección simple de ingresos (regresión lineal sobre los últimos 30 días). */
+function ProjectionChart({ daily }) {
+  if (!daily || daily.length < 7) return <div className="chart-empty">Sin datos suficientes para proyectar</div>
+  const n = daily.length
+  const xs = daily.map((_, i) => i)
+  const ys = daily.map(d => Number(d.revenue))
+  const sumX = xs.reduce((a, b) => a + b, 0)
+  const sumY = ys.reduce((a, b) => a + b, 0)
+  const sumXY = xs.reduce((s, x, i) => s + x * ys[i], 0)
+  const sumXX = xs.reduce((s, x) => s + x * x, 0)
+  const denom = n * sumXX - sumX * sumX
+  const slope = denom === 0 ? 0 : (n * sumXY - sumX * sumY) / denom
+  const intercept = (sumY - slope * sumX) / n
+  const projectedDays = 7
+  const futurePoints = Array.from({ length: projectedDays }, (_, i) => Math.max(0, intercept + slope * (n + i)))
+  const projectedTotal = futurePoints.reduce((a, b) => a + b, 0)
+  const historicalTotal = ys.reduce((a, b) => a + b, 0)
+  const allItems = [
+    ...daily.slice(-14).map(d => ({ label: d.day.slice(5), value: Number(d.revenue), color: '#6366f1' })),
+    ...futurePoints.map((v, i) => ({ label: `+${i + 1}d`, value: v, color: '#c4b5fd' })),
+  ]
+  const max = Math.max(...allItems.map(it => it.value), 1)
+  return (
+    <div>
+      <div className="vbar-chart" style={{ height: 150 }}>
+        {allItems.map((it, i) => (
+          <div key={i} className="vbar-col" style={{ animationDelay: `${i * 0.03}s` }}>
+            <div className="vbar-track">
+              <div className="vbar-fill" style={{ height: `${Math.max(2, (it.value / max) * 100)}%`, background: it.color }} />
+            </div>
+            <span className="vbar-lbl" style={{ fontSize: 9 }}>{it.label}</span>
+          </div>
+        ))}
+      </div>
+      <div className="chart-legend" style={{ marginTop: 10 }}>
+        <span className="legend-dot" style={{ background: '#6366f1' }} /> Histórico (14 días)
+        <span className="legend-dot" style={{ background: '#c4b5fd', marginLeft: 12 }} /> Proyectado
+      </div>
+      <p className="text-soft" style={{ fontSize: 13, marginTop: 10 }}>
+        {slope >= 0
+          ? `📈 Si la tendencia se mantiene, se proyectan ${fmt(projectedTotal)} en los próximos 7 días.`
+          : `📉 La tendencia es a la baja — se proyectan ${fmt(projectedTotal)} en los próximos 7 días si no cambia nada.`}
+      </p>
+    </div>
+  )
+}
+
+const PAYMENT_LABELS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia', credit: 'Fiado' }
+const CHANNEL_LABELS = { pos: 'Tienda física (POS)', online: 'Tienda online' }
+
 function KpiCard({ label, value, sub, trend, icon, color }) {
   return (
     <div className={`finance-kpi card finance-kpi--${color || 'default'}`}>
@@ -176,6 +426,11 @@ export default function Finance() {
   const [error, setError] = useState(null)
   const [activeTab, setActiveTab] = useState('resumen')
   const [advice, setAdvice] = useState([])
+  const [branches, setBranches] = useState([])
+  const [cashierRanking, setCashierRanking] = useState([])
+  const [categoryEarnings, setCategoryEarnings] = useState([])
+  const [lowStock, setLowStock] = useState([])
+  const [customersList, setCustomersList] = useState([])
 
   const generateAdvice = (d) => {
     if (!d) return []
@@ -258,10 +513,20 @@ export default function Finance() {
     Promise.all([
       client.get('/dashboard/finance'),
       client.get('/dashboard').catch(() => null),
-    ]).then(([finance, dash]) => {
+      client.get('/dashboard/branches').catch(() => null),
+      client.get('/dashboard/cashier-ranking', { params: { days: 30 } }).catch(() => null),
+      client.get('/categories/earnings').catch(() => []),
+      client.get('/inventory/low-stock').catch(() => []),
+      client.get('/customers').catch(() => []),
+    ]).then(([finance, dash, br, cr, catEarn, low, custs]) => {
       setData(finance)
       setAdvice(generateAdvice(finance))
       if (dash?.kpis) setToday(dash.kpis)
+      setBranches(br?.branches || [])
+      setCashierRanking(cr?.ranking || [])
+      setCategoryEarnings(Array.isArray(catEarn) ? catEarn : [])
+      setLowStock(Array.isArray(low) ? low : [])
+      setCustomersList(Array.isArray(custs) ? custs : [])
     }).catch(err => setError(err?.error || err?.message || 'Error al cargar datos financieros'))
       .finally(() => setLoading(false))
   }, [user?.businessId])
@@ -527,11 +792,104 @@ export default function Finance() {
           )}
         </div>
 
-        <div className="card" style={{ marginTop: 20 }}>
-          <h3 className="section-title" style={{ marginBottom: 4 }}>¿Qué día de la semana vendes más?</h3>
-          <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Promedio de ingresos por día de la semana — últimos 30 días</p>
-          <WeekdayChart daily={data.daily} />
+        <div className="finance-grid-2" style={{ marginTop: 20 }}>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 4 }}>¿Qué día de la semana vendes más?</h3>
+            <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Promedio de ingresos por día de la semana — últimos 30 días</p>
+            <WeekdayChart daily={data.daily} />
+          </div>
+
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 4 }}>Entre semana vs fin de semana</h3>
+            <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Reparto de ingresos — últimos 30 días</p>
+            {hasDaily ? (() => {
+              const weekday = data.daily.filter(d => ![0, 6].includes(new Date(d.day + 'T12:00:00').getDay())).reduce((s, d) => s + Number(d.revenue), 0)
+              const weekend = data.daily.filter(d => [0, 6].includes(new Date(d.day + 'T12:00:00').getDay())).reduce((s, d) => s + Number(d.revenue), 0)
+              return (
+                <div className="margin-center" style={{ justifyContent: 'flex-start' }}>
+                  <PieChart items={[{ label: 'Entre semana (L-V)', value: weekday }, { label: 'Fin de semana (S-D)', value: weekend }]} />
+                  <div className="margin-legend">
+                    <div className="margin-row"><span className="dot" style={{ background: PIE_COLORS[0] }} /> Entre semana — {fmt(weekday)}</div>
+                    <div className="margin-row"><span className="dot" style={{ background: PIE_COLORS[1] }} /> Fin de semana — {fmt(weekend)}</div>
+                  </div>
+                </div>
+              )
+            })() : <div className="chart-empty">Sin datos suficientes</div>}
+          </div>
         </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 className="section-title" style={{ marginBottom: 4 }}>Ingresos acumulados</h3>
+          <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Suma progresiva de ingresos a lo largo del período</p>
+          <CumulativeChart daily={data.daily} />
+        </div>
+
+        <div className="finance-grid-2" style={{ marginTop: 20 }}>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 4 }}>Variación de ingresos día a día</h3>
+            <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>% de cambio respecto al día anterior</p>
+            <VariationChart daily={data.daily} />
+          </div>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 4 }}>Mapa de calor de ventas</h3>
+            <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Semanas × días — entre más oscuro, más ingresos</p>
+            <HeatmapChart daily={data.daily} />
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 className="section-title" style={{ marginBottom: 4 }}>Proyección de ingresos — próximos 7 días</h3>
+          <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Estimación basada en la tendencia de los últimos 30 días (no es una garantía)</p>
+          <ProjectionChart daily={data.daily} />
+        </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 className="section-title" style={{ marginBottom: 4 }}>Ingresos por mes — últimos 6 meses</h3>
+          <LabelBarChart items={(data.monthly || []).map(m => ({ label: m.month.slice(5), value: Number(m.revenue) }))} />
+        </div>
+
+        <div className="finance-grid-2" style={{ marginTop: 20 }}>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ingresos por método de pago</h3>
+            {data.paymentMethods?.length > 0 ? (
+              <div className="margin-center" style={{ justifyContent: 'flex-start' }}>
+                <PieChart items={data.paymentMethods.map(p => ({ label: PAYMENT_LABELS[p.method] || p.method, value: p.revenue }))} />
+                <div className="margin-legend">
+                  {data.paymentMethods.map((p, i) => (
+                    <div className="margin-row" key={i}><span className="dot" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} /> {PAYMENT_LABELS[p.method] || p.method} — {fmt(p.revenue)}</div>
+                  ))}
+                </div>
+              </div>
+            ) : <div className="chart-empty">Sin datos suficientes</div>}
+          </div>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ingresos por canal de venta</h3>
+            {data.channels?.length > 0 ? (
+              <div className="margin-center" style={{ justifyContent: 'flex-start' }}>
+                <PieChart items={data.channels.map(c => ({ label: CHANNEL_LABELS[c.channel] || c.channel, value: c.revenue }))} />
+                <div className="margin-legend">
+                  {data.channels.map((c, i) => (
+                    <div className="margin-row" key={i}><span className="dot" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} /> {CHANNEL_LABELS[c.channel] || c.channel} — {fmt(c.revenue)}</div>
+                  ))}
+                </div>
+              </div>
+            ) : <div className="chart-empty">Sin datos suficientes</div>}
+          </div>
+        </div>
+
+        {branches.length > 1 && (
+          <div className="card" style={{ marginTop: 20 }}>
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ingresos por sucursal — últimos 30 días</h3>
+            <LabelBarChart items={branches.map(b => ({ label: b.branchName, value: Number(b.revenue) }))} />
+          </div>
+        )}
+
+        {cashierRanking.length > 0 && (
+          <div className="card" style={{ marginTop: 20 }}>
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ranking de cajeros por ventas — últimos 30 días</h3>
+            <LabelBarChart items={cashierRanking.map(c => ({ label: c.name, value: Number(c.revenue) }))} horizontal />
+          </div>
+        )}
         </>
       )}
 
@@ -605,6 +963,89 @@ export default function Finance() {
               <p className="text-soft">Sin ventas en los últimos 30 días</p>
             </div>
           )}
+        </div>
+
+        {data.topProducts?.length > 0 && (
+        <>
+        <div className="finance-grid-2" style={{ marginTop: 20 }}>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Margen de ganancia por producto</h3>
+            <LabelBarChart
+              items={data.topProducts.map(p => ({ label: p.name, value: Number(p.margin) }))}
+              valueFmt={pct}
+              horizontal
+              colorFn={(it) => it.value < 15 ? '#ef4444' : it.value < 30 ? '#f59e0b' : '#10b981'}
+            />
+          </div>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ingresos vs costo por producto</h3>
+            <GroupedBarChart
+              items={data.topProducts.map(p => ({ label: p.name.slice(0, 10), a: Number(p.revenue), b: Number(p.cost) }))}
+              labelA="Ingresos" labelB="Costo"
+            />
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 className="section-title" style={{ marginBottom: 4 }}>Dispersión de rentabilidad por producto</h3>
+          <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Cada punto es un producto — a la derecha venden más, arriba dejan más margen</p>
+          <ScatterChart items={data.topProducts.map(p => ({ label: p.name, x: Number(p.revenue), y: Number(p.margin) }))} />
+        </div>
+        </>
+        )}
+
+        {categoryEarnings.length > 0 && (
+        <>
+        <div className="finance-grid-2" style={{ marginTop: 20 }}>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ingresos por categoría</h3>
+            <div className="margin-center" style={{ justifyContent: 'flex-start' }}>
+              <PieChart items={categoryEarnings.map(c => ({ label: c.name, value: c.revenue }))} />
+              <div className="margin-legend">
+                {categoryEarnings.map((c, i) => (
+                  <div className="margin-row" key={i}><span className="dot" style={{ background: c.color || PIE_COLORS[i % PIE_COLORS.length] }} /> {c.name} — {fmt(c.revenue)}</div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 16 }}>Ganancia por categoría</h3>
+            <LabelBarChart items={categoryEarnings.map(c => ({ label: c.name, value: Number(c.profit), color: c.color }))} />
+          </div>
+        </div>
+
+        <div className="card" style={{ marginTop: 20 }}>
+          <h3 className="section-title" style={{ marginBottom: 16 }}>Unidades vendidas por categoría</h3>
+          <LabelBarChart items={categoryEarnings.map(c => ({ label: c.name, value: Number(c.units), color: c.color }))} valueFmt={(n) => Number(n).toLocaleString('es-MX')} />
+        </div>
+        </>
+        )}
+
+        <div className="finance-grid-2" style={{ marginTop: 20 }}>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 4 }}>⚠️ Productos con stock bajo</h3>
+            <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Riesgo de quedarte sin inventario — repón pronto</p>
+            {lowStock.length > 0 ? (
+              <LabelBarChart items={lowStock.slice(0, 10).map(p => ({ label: p.name, value: Number(p.stock), color: Number(p.stock) === 0 ? '#ef4444' : '#f59e0b' }))}
+                valueFmt={(n) => `${Number(n)} u.`} horizontal />
+            ) : (
+              <div className="chart-empty">✅ Ningún producto con stock bajo</div>
+            )}
+          </div>
+          <div className="card">
+            <h3 className="section-title" style={{ marginBottom: 4 }}>Cuentas por cobrar (fiado)</h3>
+            <p className="text-soft" style={{ fontSize: 13, marginBottom: 16 }}>Saldo pendiente de clientes con crédito</p>
+            {(() => {
+              const debtors = customersList.filter(c => Number(c.totalCredit) > 0).sort((a, b) => Number(b.totalCredit) - Number(a.totalCredit))
+              const totalDebt = debtors.reduce((s, c) => s + Number(c.totalCredit), 0)
+              return debtors.length > 0 ? (
+                <>
+                  <div className="finance-kpi-value" style={{ marginBottom: 12, color: '#f59e0b' }}>{fmt(totalDebt)} <span style={{ fontSize: 13, fontWeight: 500, color: '#1e293b' }}>pendiente en total</span></div>
+                  <LabelBarChart items={debtors.slice(0, 10).map(c => ({ label: c.name, value: Number(c.totalCredit), color: '#f59e0b' }))} horizontal />
+                </>
+              ) : <div className="chart-empty">✅ Sin clientes con fiado pendiente</div>
+            })()}
+          </div>
         </div>
         </>
       )}

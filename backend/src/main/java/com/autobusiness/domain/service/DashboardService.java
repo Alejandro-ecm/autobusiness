@@ -95,10 +95,32 @@ public class DashboardService {
             return Map.<String, Object>of("day", day, "revenue", rev);
         }).toList();
 
-        List<Object[]> topRaw = saleRepo.topProductsByRevenue(businessId, from, now);
-        List<Map<String, Object>> topProducts = topRaw.stream().limit(5).map(r ->
-                Map.<String, Object>of("id", r[0], "name", r[1], "qty", r[2], "revenue", r[3])
-        ).toList();
+        List<Object[]> topRaw = saleRepo.topProductsByRevenueWithCost(businessId, from, now);
+        List<Map<String, Object>> topProducts = topRaw.stream().limit(5).map(r -> {
+            BigDecimal rRevenue = (BigDecimal) r[3];
+            BigDecimal rCost = (BigDecimal) r[4];
+            BigDecimal rMargin = rRevenue.compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO :
+                    rRevenue.subtract(rCost).divide(rRevenue, 4, RoundingMode.HALF_UP)
+                            .multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP);
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", r[0]);
+            m.put("name", r[1]);
+            m.put("qty", r[2]);
+            m.put("revenue", rRevenue);
+            m.put("cost", rCost);
+            m.put("margin", rMargin);
+            return m;
+        }).toList();
+
+        List<Map<String, Object>> paymentMethods = saleRepo.sumByPaymentMethodAndPeriod(businessId, from, now)
+                .stream().map(r -> Map.<String, Object>of("method", r[0], "revenue", r[1])).toList();
+
+        List<Map<String, Object>> channels = saleRepo.sumByChannelAndPeriod(businessId, from, now)
+                .stream().map(r -> Map.<String, Object>of("channel", r[0], "revenue", r[1])).toList();
+
+        Instant sixMonthsAgo = now.minus(180, ChronoUnit.DAYS);
+        List<Map<String, Object>> monthly = saleRepo.monthlyRevenue(businessId, sixMonthsAgo, now)
+                .stream().map(r -> Map.<String, Object>of("month", r[0].toString().substring(0, 7), "revenue", r[1])).toList();
 
         Instant prevFrom = from.minus(30, ChronoUnit.DAYS);
         BigDecimal prevRevenue = Objects.requireNonNullElse(saleRepo.sumByBusinessAndPeriod(businessId, prevFrom, from), BigDecimal.ZERO);
@@ -126,6 +148,9 @@ public class DashboardService {
         result.put("topProducts", topProducts);
         result.put("prevRevenue", prevRevenue);
         result.put("revenueGrowth", revenueGrowth);
+        result.put("paymentMethods", paymentMethods);
+        result.put("channels", channels);
+        result.put("monthly", monthly);
         result.put("simulation", Map.of(
                 "price_up_10", revenue.multiply(BigDecimal.valueOf(1.10)).setScale(2, RoundingMode.HALF_UP),
                 "price_up_15", revenue.multiply(BigDecimal.valueOf(1.15)).setScale(2, RoundingMode.HALF_UP),

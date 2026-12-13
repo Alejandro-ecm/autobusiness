@@ -71,6 +71,32 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
                                                @Param("from") Instant from,
                                                @Param("to") Instant to);
 
+    @Query("SELECT s.channel, COALESCE(SUM(s.total), 0) FROM Sale s " +
+           "WHERE s.business.id = :businessId AND s.createdAt BETWEEN :from AND :to " +
+           "AND s.status = 'completed' GROUP BY s.channel")
+    List<Object[]> sumByChannelAndPeriod(@Param("businessId") UUID businessId,
+                                         @Param("from") Instant from,
+                                         @Param("to") Instant to);
+
+    @Query(value = "SELECT DATE_TRUNC('month', created_at) as month, COALESCE(SUM(total), 0) as revenue " +
+                   "FROM sales WHERE business_id = :businessId " +
+                   "AND created_at BETWEEN :from AND :to AND status = 'completed' " +
+                   "GROUP BY DATE_TRUNC('month', created_at) ORDER BY month",
+           nativeQuery = true)
+    List<Object[]> monthlyRevenue(@Param("businessId") UUID businessId,
+                                  @Param("from") Instant from,
+                                  @Param("to") Instant to);
+
+    @Query("SELECT p.id, p.name, COALESCE(SUM(si.quantity), 0), COALESCE(SUM(si.subtotal), 0), " +
+           "COALESCE(SUM(si.unitCost * si.quantity), 0) " +
+           "FROM SaleItem si JOIN si.sale s JOIN si.product p " +
+           "WHERE s.business.id = :businessId AND s.status = 'completed' " +
+           "AND s.createdAt BETWEEN :from AND :to " +
+           "GROUP BY p.id, p.name ORDER BY SUM(si.subtotal) DESC")
+    List<Object[]> topProductsByRevenueWithCost(@Param("businessId") UUID businessId,
+                                                @Param("from") Instant from,
+                                                @Param("to") Instant to);
+
     // ----- Estadísticas por cajero -----
 
     @Query("SELECT COUNT(s) FROM Sale s WHERE s.cashier.id = :cashierId " +
