@@ -5,6 +5,7 @@ import { useAuth } from '../store/AuthContext'
 import { useToast } from '../store/ToastContext'
 import KpiCard from '../components/ui/KpiCard'
 import InventoryTransferModal from '../components/inventory/InventoryTransferModal'
+import CorteModal from '../components/pos/CorteModal'
 import './Dashboard.css'
 
 const fmt = (n) => `$${Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 0 })}`
@@ -131,6 +132,7 @@ export default function Dashboard() {
   const [globalData, setGlobalData] = useState([])
   const [globalLoading, setGlobalLoading] = useState(false)
   const [showTransfer, setShowTransfer] = useState(false)
+  const [showCorte, setShowCorte] = useState(false)
 
   const BIZ_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4']
 
@@ -272,6 +274,9 @@ export default function Dashboard() {
           )}
           <button className="btn btn-outline" style={{ fontSize: 13 }} onClick={() => navigate('/store-admin')}>
             ⚙️ Gestionar tienda
+          </button>
+          <button className="btn btn-outline" style={{ fontSize: 13 }} onClick={() => setShowCorte(true)}>
+            🧾 Ver cortes de caja
           </button>
         </div>
       </div>
@@ -658,6 +663,7 @@ export default function Dashboard() {
           onClose={() => setShowTransfer(false)}
         />
       )}
+      <CorteModal open={showCorte} onClose={() => setShowCorte(false)} />
     </div>
   )
 }
